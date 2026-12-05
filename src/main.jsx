@@ -83,8 +83,8 @@ function ProductRow({ product, quantity, onAdd }) {
       </div>
       <div className="product-body">
         <h3>{product.name}</h3>
-        <p>{product.description || portionText(product.portion)}</p>
-        {product.description && <span className="portion">{portionText(product.portion)}</span>}
+        <p>{portionText(product.portion)}</p>
+        {product.description && <p>{product.description}</p>}
         {deal && <span className="deal-note">{discount(product)}</span>}
         {!product.available && <span className="portion">Indisponible</span>}
       </div>
@@ -104,13 +104,13 @@ function Showcase({ onSelect }) {
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-intro">
-        <h1 id="hero-title">Le goût<br /><span>de la braise.</span></h1>
-        <p>Poissons braisés, saucisses et brochettes grillées. Choisissez vos portions et payez au retrait.</p>
+        <h1 id="hero-title">Poissons braisés et grillades</h1>
+        <p>Maquereau, carpe, saucisses et brochettes. Retrait et paiement au comptoir.</p>
         <a className="hero-action" href="/#menu" onClick={(event) => { event.preventDefault(); onSelect('all', true); }}>
           Voir le menu <ArrowDown size={19} aria-hidden="true" />
         </a>
       </div>
-      <div className="hero-photo"><img src="/images/hero-green-grill.webp" alt="Assiette de grillades" fetchPriority="high" /></div>
+      <div className="hero-photo"><img src="/images/hero-green-grill.webp" alt="Maquereau braisé et brochettes grillées" fetchPriority="high" /></div>
       <a className="hero-tile deals-tile" href="/?vue=bons-plans#menu" onClick={(event) => { event.preventDefault(); onSelect('deals', true); }}>
         <span className="tile-icons"><TicketPercent aria-hidden="true" /><ArrowUpRight aria-hidden="true" /></span>
         <span>Les bons plans</span>
@@ -139,7 +139,7 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onAdd }) {
         <div className="menu-head">
           <div>
             <h2 id="menu-title">{view === 'deals' ? 'Les bons plans' : 'À la carte'}</h2>
-            <p>{view === 'deals' ? 'Les plus fortes remises du moment.' : 'Portions individuelles, grillées à la commande.'}</p>
+            {view === 'deals' && <p>Les plus fortes remises en premier.</p>}
           </div>
           <div className="menu-filters" role="group" aria-label="Filtrer le menu">
             <button aria-pressed={view === 'all'} onClick={() => onSelect('all')}>Tout le menu</button>
@@ -148,19 +148,19 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onAdd }) {
         </div>
         {loadError ? (
           <div className="catalog-state" role="alert">
-            Le menu est momentanément indisponible. <button onClick={reload}>Réessayer</button>
+            Le menu n’a pas pu s’afficher. <button onClick={reload}>Réessayer</button>
           </div>
         ) : !catalog ? (
           <div className="catalog-state" role="status">Chargement du menu…</div>
         ) : products.length === 0 ? (
-          <div className="catalog-state">{view === 'deals' ? 'Aucune promotion en cours.' : 'Le menu est en cours de préparation.'}</div>
+          <div className="catalog-state">{view === 'deals' ? 'Aucune promotion en cours.' : 'Aucun plat au menu pour le moment.'}</div>
         ) : (
           <div className="product-list">
             {products.map((product) => <ProductRow key={product.id} product={product}
               quantity={cart[product.id] || 0} onAdd={onAdd} />)}
           </div>
         )}
-        {catalog?.demo && <p className="demo-note">Catalogue de démonstration. Les photos sont des illustrations, les produits et les prix sont des exemples.</p>}
+        {catalog?.demo && <p className="demo-note">Démo. Les photos, les portions et les prix sont indicatifs.</p>}
       </section>
     </main>
   );

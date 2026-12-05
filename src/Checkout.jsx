@@ -11,10 +11,10 @@ const submissionKey = 'lilou-checkout-submission';
 const progress = ['received', 'preparing', 'ready', 'collected'];
 
 const trackingMessages = {
-  received: 'L’équipe Lilou Grill a reçu votre commande. Consultez cette page pour savoir quand elle sera prête.',
-  preparing: 'Votre commande est en cours de préparation.',
-  ready: 'Vous pouvez récupérer votre commande chez Lilou Grill. Présentez votre numéro au comptoir.',
-  collected: 'Votre commande a été récupérée. Merci et bon appétit !',
+  received: 'Commande reçue. Vérifiez ici qu’elle est prête avant de passer.',
+  preparing: 'Nous préparons votre commande.',
+  ready: 'Votre commande est prête. Présentez ce numéro au comptoir.',
+  collected: 'Commande retirée.',
   cancelled: 'Votre commande a été annulée.',
 };
 
@@ -42,14 +42,13 @@ function PickupDetails({ address }) {
         <MapPin size={19} aria-hidden="true" />
         <span>
           <strong>Retrait chez Lilou Grill</strong>
-          <span>{address || 'Dès que votre commande est prête'}</span>
+          {address && <span>{address}</span>}
         </span>
       </div>
       <div>
         <Wallet size={19} aria-hidden="true" />
         <span>
-          <strong>Paiement sur place</strong>
-          <span>Au moment du retrait</span>
+          <strong>Paiement au comptoir</strong>
         </span>
       </div>
     </div>
@@ -113,7 +112,7 @@ export function CartDrawer({ open, onClose, cart, setCart, products, onCatalogCh
     setCart((current) => Object.fromEntries(
       Object.entries(current).filter(([id]) => products.some((product) => product.id === id && product.available)),
     ));
-    setNotice('Le panier a été mis à jour. Vérifiez les articles avant de confirmer.');
+    setNotice('Les articles indisponibles ont été retirés du panier.');
   }
 
   async function submit(event) {
@@ -155,7 +154,7 @@ export function CartDrawer({ open, onClose, cart, setCart, products, onCatalogCh
         const availableIds = new Set(changedProducts.filter((product) => product.available).map((product) => product.id));
         onCatalogChange(changedProducts);
         setCart((current) => Object.fromEntries(Object.entries(current).filter(([id]) => availableIds.has(id))));
-        setNotice('Les prix ou les disponibilités ont changé. Vérifiez votre panier, puis confirmez à nouveau.');
+        setNotice('Le menu a changé. Vérifiez les articles et les prix avant de confirmer.');
       } else if (error.data?.code === 'request_conflict') {
         attempt.current = null;
         rememberSubmission(null);
@@ -207,9 +206,9 @@ export function CartDrawer({ open, onClose, cart, setCart, products, onCatalogCh
             <div className="checkout-notice" role="status">
               <CircleAlert size={18} aria-hidden="true" />
               <span>
-                Un article du panier n’est plus disponible.{' '}
+                Certains articles ne sont plus disponibles.{' '}
                 <button className="checkout-inline-button" type="button" onClick={removeUnavailable} disabled={busy}>
-                  Mettre le panier à jour
+                  Retirer les articles indisponibles
                 </button>
               </span>
             </div>
@@ -253,9 +252,9 @@ export function CartDrawer({ open, onClose, cart, setCart, products, onCatalogCh
               <label htmlFor="pickup-name">Prénom pour le retrait</label>
               <input id="pickup-name" name="name" autoComplete="given-name" maxLength={60} required
                 placeholder="Votre prénom" value={name} disabled={busy} onChange={(event) => setName(event.target.value)} />
-              {customer && <p className="cart-account-note">La commande sera enregistrée dans votre espace client.</p>}
+              {customer && <p className="cart-account-note">Cette commande sera ajoutée à votre compte.</p>}
               {customer === null && <p className="cart-account-note">
-                <a href="/mon-compte">Connectez-vous</a> pour retrouver vos commandes dans votre espace client.
+                <a href="/mon-compte">Connectez-vous</a> pour conserver cette commande dans votre compte.
               </p>}
             </form>
           )}
@@ -308,9 +307,9 @@ export function Tracking({ token, address }) {
         if (problem.status === 404) {
           lastStatus.current = 'missing';
           setOrder(null);
-          setError('Ce lien de suivi est introuvable. Vérifiez le lien reçu lors de la confirmation.');
+          setError('Commande introuvable. Vérifiez le lien de suivi.');
         } else {
-          setError('Le suivi est momentanément indisponible. Réessayez dans un instant.');
+          setError('Le suivi n’a pas pu s’afficher.');
         }
       } finally {
         pending = false;
@@ -363,7 +362,7 @@ export function Tracking({ token, address }) {
           <div className="tracking-columns">
             <section className="tracking-card" aria-labelledby="tracking-status-title">
               <div className="tracking-card-heading">
-                <h2 id="tracking-status-title">Suivi du retrait</h2>
+                <h2 id="tracking-status-title">Suivi de commande</h2>
                 <button className="checkout-icon-button" type="button" aria-label="Actualiser le suivi" title="Actualiser le suivi"
                   onClick={() => setReload((current) => current + 1)}>
                   <RefreshCw size={18} aria-hidden="true" />
@@ -408,7 +407,7 @@ export function Tracking({ token, address }) {
             <button className="checkout-secondary" type="button" onClick={copyLink}>
               <Clipboard size={17} aria-hidden="true" /> Copier le lien de suivi
             </button>
-            <a className="checkout-primary" href={`/mon-compte#commande=${token}`}>Enregistrer dans mon espace</a>
+            <a className="checkout-primary" href={`/mon-compte#commande=${token}`}>Enregistrer dans mon compte</a>
             <span role="status">{clipboardMessage}</span>
           </div>
         </>

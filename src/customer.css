@@ -29,6 +29,7 @@
   margin: 14px 0 0;
   color: #e9f5e9;
   line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .customer-sign-out, .customer-primary, .customer-track-link, .customer-refresh {

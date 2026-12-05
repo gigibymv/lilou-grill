@@ -44,7 +44,7 @@ function AccountForm({ onAuthenticated, offeredOrder }) {
   return (
     <section className="customer-auth" aria-labelledby="customer-auth-title">
       <h2 id="customer-auth-title">{registering ? 'Créer un compte' : 'Se connecter'}</h2>
-      {offeredOrder && <p>Connectez-vous ou créez un compte pour y enregistrer cette commande.</p>}
+      {offeredOrder && <p>Connectez-vous pour ajouter cette commande à votre compte.</p>}
       <form onSubmit={submit}>
         {registering && (
           <div className="customer-field">
@@ -66,11 +66,10 @@ function AccountForm({ onAuthenticated, offeredOrder }) {
         </div>
         {error && <p className="customer-error" role="alert">{error}</p>}
         <button className="customer-primary" disabled={busy} type="submit">
-          {busy ? 'Veuillez patienter…' : registering ? 'Créer mon compte' : 'Se connecter'}
+          {busy ? (registering ? 'Création du compte…' : 'Connexion…') : registering ? 'Créer mon compte' : 'Se connecter'}
         </button>
       </form>
       <div className="customer-auth-alternative">
-        <span>{registering ? 'Vous avez déjà un compte ?' : 'Première commande ?'}</span>
         <button className="customer-text-action" type="button" disabled={busy} onClick={() => {
           setRegistering(!registering);
           setError('');
@@ -115,12 +114,12 @@ function SaveOrder({ initialToken, onSaved, onExpired }) {
     <section className="customer-save" aria-labelledby="customer-save-title">
       <ClipboardList size={28} aria-hidden="true" />
       <h2 id="customer-save-title">Enregistrer une commande</h2>
-      <p>Vous avez commandé sans compte ? Ajoutez son lien de suivi pour la retrouver ici.</p>
+      <p>Ajoutez une commande passée sans compte avec son lien de suivi.</p>
       <form onSubmit={submit}>
         <div className="customer-field">
           <label htmlFor="customer-order-link">Lien de suivi</label>
           <input id="customer-order-link" value={value} onChange={(event) => setValue(event.target.value)}
-            placeholder="Collez votre lien" autoComplete="off" spellCheck={false} maxLength={2048} required />
+            autoComplete="off" spellCheck={false} maxLength={2048} required />
         </div>
         <button className="customer-primary" disabled={busy} type="submit">
           {busy ? 'Enregistrement…' : 'Enregistrer la commande'}
@@ -216,7 +215,7 @@ function OrderHistory({ onExpired, initialToken }) {
         {orders === null && !error && <p role="status">Chargement des commandes…</p>}
         {orders?.length === 0 && (
           <div className="customer-empty">
-            <p>Vos prochaines commandes apparaîtront ici.</p>
+            <p>Aucune commande pour l’instant.</p>
             <a className="customer-primary" href="/#menu">Voir le menu</a>
           </div>
         )}
@@ -276,9 +275,8 @@ export default function Customer() {
     <main id="contenu" className="layout customer-page">
       <header className="customer-banner">
         <div>
-          <h1>Mon espace</h1>
-          <p>{customer ? `Bonjour ${customer.name}. Retrouvez vos commandes et suivez leur préparation.`
-            : 'Retrouvez vos commandes et suivez leur préparation.'}</p>
+          <h1>Mon compte</h1>
+          {customer && <p>{customer.email}</p>}
         </div>
         {customer && (
           <button className="customer-sign-out" type="button" onClick={signOut} disabled={signingOut}>

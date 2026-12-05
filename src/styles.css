@@ -60,8 +60,7 @@ img {display: block; max-width: 100%}
 .hero {display: grid; grid-template-columns: 1.65fr 1fr 1fr; grid-template-rows: clamp(270px,26vw,360px) minmax(140px,auto); gap: 14px; margin-top: 18px}
 .hero > * {border-radius: var(--radius-panel); overflow: hidden}
 .hero-intro {grid-row: span 2; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: clamp(24px,3.4vw,54px); background: var(--charcoal)}
-.hero h1 {margin: 0; font: 680 clamp(2.5rem,5.1vw,5.15rem)/1.01 var(--display); letter-spacing: -.038em}
-.hero h1 span {color: var(--yellow)}
+.hero h1 {max-width: 14ch; margin: 0; font: 680 clamp(2.1rem,4.35vw,4.4rem)/1.06 var(--display); letter-spacing: -.038em; text-wrap: balance}
 .hero-intro p {max-width: 37ch; margin: 19px 0 26px; color: #e4e5d9; font-size: clamp(.98rem,1.23vw,1.1rem); line-height: 1.65}
 .hero-action {display: inline-flex; align-items: center; gap: 16px; min-height: 50px; padding: 12px 19px 12px 22px; border-radius: var(--radius-pill); background: var(--cream); color: var(--ink); font-size: .94rem; font-weight: 580}
 .hero-action:hover {background: var(--yellow)}
@@ -123,7 +122,7 @@ img {display: block; max-width: 100%}
   .header-inner {min-height: 58px; padding-block: 6px}
   .hero {grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: auto; gap: 9px; margin-top: 12px}
   .hero-intro {grid-column: span 2; grid-row: auto; padding: 24px}
-  .hero h1 {font-size: clamp(2.8rem,10.3vw,4.65rem)}
+  .hero h1 {font-size: clamp(2.15rem,8.65vw,3.75rem)}
   .hero-intro p {margin: 15px 0 19px}
   .hero-photo {height: clamp(180px,54vw,280px)}
   .hero-tile {min-height: 108px}
@@ -147,7 +146,7 @@ img {display: block; max-width: 100%}
 @media (max-width: 360px) {
   .header-cart-label {display: none}
   .header-cart {padding-inline: 11px}
-  .hero h1 {font-size: 2.35rem}
+  .hero h1 {font-size: clamp(1.95rem,9.75vw,2.15rem)}
 }
 @media (forced-colors: active) {
   :is(a, button, input, textarea):focus-visible {outline: 2px solid Highlight; outline-offset: -2px}

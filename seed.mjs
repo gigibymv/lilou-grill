@@ -59,7 +59,7 @@ export const demoProducts = [
   {
     id: 'maquereau-braise',
     name: 'Maquereau braisé',
-    description: 'Maquereau entier cuit à la braise.',
+    description: '',
     portion: '1 poisson',
     price: 4500,
     promoPrice: 3800,
@@ -68,7 +68,7 @@ export const demoProducts = [
   {
     id: 'carpe-braise',
     name: 'Carpe braisée',
-    description: 'Carpe entière cuite à la braise.',
+    description: '',
     portion: '1 poisson',
     price: 6000,
     promoPrice: null,
@@ -77,7 +77,7 @@ export const demoProducts = [
   {
     id: 'saucisses-grillees',
     name: 'Saucisses grillées',
-    description: 'Saucisses dorées sur le gril.',
+    description: '',
     portion: '2 saucisses',
     price: 2500,
     promoPrice: null,
@@ -86,7 +86,7 @@ export const demoProducts = [
   {
     id: 'brochettes-grillees',
     name: 'Brochettes grillées',
-    description: 'Brochettes grillées à la braise.',
+    description: '',
     portion: '2 brochettes',
     price: 3500,
     promoPrice: 3000,

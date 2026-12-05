@@ -1,10 +1,10 @@
 # Lilou Grill
 
-Application de commande de poissons braisés et de grillades avec retrait au comptoir et paiement sur place. Le catalogue, les commandes, les comptes clients et les sessions sont stockés dans SQLite.
+Commandez du maquereau, de la carpe, des saucisses ou des brochettes. Suivez la préparation en ligne, puis retirez et payez votre commande au comptoir.
 
-## Démarrer la démonstration
+## Lancer la démo
 
-Avec Node.js 24 ou plus récent, installez les dépendances, compilez l’interface et lancez le serveur.
+Node.js 24 ou plus récent est requis.
 
 ```sh
 npm ci
@@ -12,14 +12,17 @@ npm run build
 npm start
 ```
 
-Le menu est disponible sur `http://localhost:3000/`. L’espace équipe est disponible sur `/equipe`, avec le mot de passe de démonstration `LilouDemo2026!`. Le menu de démonstration propose du maquereau braisé, de la carpe braisée, des saucisses grillées et des brochettes grillées. Les photos, les portions et les prix sont illustratifs.
+Ouvrez le menu sur `http://localhost:3000/`. Les photos, les portions et les prix sont indicatifs.
 
-L’espace client se trouve sur `/mon-compte`. Les commandes passées après connexion sont enregistrées dans l’historique du compte. Les commandes invitées peuvent y être ajoutées en collant leur lien de suivi. Le compte est accessible avec son adresse e-mail et son mot de passe. La démonstration ne prévoit pas d’envoi d’e-mails ni de réinitialisation du mot de passe.
+- `/mon-compte` affiche les commandes passées après connexion. On peut y ajouter une commande passée sans compte en collant le lien de suivi. La démo ne gère ni l’envoi d’e-mails ni la réinitialisation du mot de passe.
+- `/equipe` permet de modifier le menu et de traiter les commandes. Le mot de passe de démo est `LilouDemo2026!`.
 
-Pour travailler sur l’interface avec rechargement automatique, laissez le serveur Node tourner et démarrez `npm run dev` dans un second terminal. Vite redirige les appels API vers le port 3000 par défaut. Configurez `VITE_API_TARGET` si le serveur utilise un autre port. Lancez `npm test` pour vérifier l’API.
+Pour modifier l’interface avec rechargement automatique, laissez le serveur tourner et lancez `npm run dev` dans un second terminal. Vite transmet par défaut les appels API au port 3000. Pour utiliser un autre port, réglez `VITE_API_TARGET`. Lancez `npm test` pour vérifier l’API.
 
-## Préparer le catalogue réel
+## Mettre le restaurant en ligne
 
-Définissez `DEMO=false`, le secret `ADMIN_PASSWORD` (12 caractères minimum) et l’adresse de retrait `PICKUP_ADDRESS` dans l’environnement du serveur. Utilisez un `DB_PATH` distinct de celui de la démonstration, sur un volume persistant et sauvegardé. Le chemin par défaut est `data/lilou.sqlite`. Une base neuve en mode réel démarre avec un catalogue vide.
+Définissez `DEMO=false`, `ADMIN_PASSWORD` (12 caractères minimum) et `PICKUP_ADDRESS`. Sous HTTPS, activez `SECURE_COOKIE=true`. Le serveur écoute par défaut sur `0.0.0.0:3000`. Réglez `HOST` ou `PORT` si nécessaire.
 
-Dans l’espace équipe, ajoutez les produits, les portions, les prix en XOF, les promotions et les photos. Une photo peut être fournie par URL ou sous forme de chemin vers une image incluse dans `public/images`. Derrière un point d’accès HTTPS, activez `SECURE_COOKIE=true` pour les sessions client et équipe. Le serveur écoute sur `0.0.0.0:3000` par défaut. `HOST` et `PORT` permettent de régler l’écoute.
+Le catalogue, les commandes et les comptes sont enregistrés dans SQLite. Choisissez un `DB_PATH` distinct de celui de la démo sur un volume persistant et sauvegardé. Le chemin par défaut est `data/lilou.sqlite`.
+
+Une nouvelle base en mode réel démarre avec un menu vide. Ajoutez les plats, les portions et les prix en F CFA dans l’espace équipe. Pour les photos, utilisez une URL ou le chemin d’une image incluse dans `public/images`.
