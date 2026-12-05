@@ -1,0 +1,452 @@
+.lg-admin {
+  --admin-ink: var(--ink);
+  --admin-muted: var(--muted);
+  --admin-accent: var(--accent);
+  --admin-accent-dark: var(--accent-dark);
+  --admin-surface: var(--paper);
+  --admin-border: var(--line);
+  --admin-soft: var(--surface);
+  width: min(100% - 40px, 1120px);
+  min-height: 66vh;
+  margin-inline: auto;
+  padding-block: clamp(32px, 6vw, 72px);
+  color: var(--admin-ink);
+}
+
+.lg-admin h1,
+.lg-admin h2,
+.lg-admin h3,
+.lg-admin p {
+  margin: 0;
+}
+
+.lg-admin h1,
+.lg-admin h2 {
+  font-family: var(--display);
+  letter-spacing: -.032em;
+  font-weight: 665;
+  line-height: 1.05;
+}
+
+.lg-admin h1 {
+  font-size: clamp(2.15rem, 5vw, 3.7rem);
+}
+
+.lg-admin h2 {
+  font-size: clamp(1.45rem, 3.5vw, 2rem);
+}
+
+.lg-admin h3 {
+  line-height: 1.2;
+}
+
+.lg-admin button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.lg-admin button:disabled {
+  cursor: default;
+  opacity: .56;
+}
+
+.lg-admin button.lg-admin-primary,
+.lg-admin button.lg-admin-secondary,
+.lg-admin button.lg-admin-danger,
+.lg-admin button.lg-admin-icon-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: .875rem;
+  font-weight: 620;
+  line-height: 1.2;
+}
+
+.lg-admin button.lg-admin-primary {
+  background: var(--admin-accent);
+  color: white;
+}
+
+.lg-admin button.lg-admin-primary:not(:disabled):hover {
+  background: var(--admin-accent-dark);
+}
+
+.lg-admin button.lg-admin-secondary,
+.lg-admin button.lg-admin-icon-button {
+  border-color: var(--admin-border);
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+}
+
+.lg-admin button.lg-admin-icon-button {
+  width: 44px;
+  padding: 0;
+}
+
+.lg-admin button:is(.lg-admin-secondary, .lg-admin-icon-button):not(:disabled):hover {
+  background: var(--soft);
+  color: var(--admin-accent-dark);
+}
+
+.lg-admin button.lg-admin-danger {
+  background: #8e2b24;
+  color: white;
+}
+
+.lg-admin button.lg-admin-danger:not(:disabled):hover {
+  background: #6e211b;
+}
+
+.lg-admin :is(button, input:not([type="checkbox"]), textarea):focus-visible {
+  background: var(--focus);
+  color: var(--ink);
+  border-color: transparent;
+}
+
+.lg-admin-login {
+  display: grid;
+  width: min(100%, 410px);
+  gap: 23px;
+  margin: 22px auto;
+  padding: clamp(24px, 6vw, 40px);
+  border-radius: var(--radius-card);
+  background: var(--admin-soft);
+}
+
+.lg-admin-login h1 {
+  font-size: clamp(2rem, 6vw, 2.7rem);
+}
+
+.lg-admin-login form {
+  display: grid;
+  gap: 9px;
+}
+
+.lg-admin-login form > button {
+  margin-top: 8px;
+}
+
+.lg-admin label {
+  color: var(--admin-ink);
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.lg-admin input:not([type="checkbox"]),
+.lg-admin textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-field);
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.lg-admin textarea {
+  resize: vertical;
+}
+
+.lg-admin .lg-admin-error {
+  margin-block: 10px;
+  color: #902e22;
+  font-size: .875rem;
+}
+
+.lg-admin-heading,
+.lg-admin-navigation,
+.lg-admin-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.lg-admin-heading {
+  margin-bottom: 26px;
+}
+
+.lg-admin-navigation {
+  padding-bottom: 12px;
+  margin-bottom: 28px;
+}
+
+.lg-admin-navigation nav,
+.lg-admin-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--admin-soft);
+}
+
+.lg-admin-navigation nav button,
+.lg-admin-toggle button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--admin-muted);
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.lg-admin-navigation nav button[aria-current="page"],
+.lg-admin-toggle button[aria-pressed="true"] {
+  background: var(--admin-surface);
+  color: var(--admin-accent-dark);
+}
+
+.lg-admin-section-heading {
+  margin-bottom: 16px;
+}
+
+.lg-admin-empty {
+  display: grid;
+  min-height: 190px;
+  place-content: center;
+  justify-items: center;
+  gap: 9px;
+  border-radius: var(--radius-card);
+  background: var(--admin-soft);
+  color: var(--admin-muted);
+  text-align: center;
+}
+
+.lg-admin-empty svg {
+  color: var(--admin-accent);
+}
+
+.lg-admin-order-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.lg-admin-order,
+.lg-admin-product-form {
+  padding: clamp(15px, 3vw, 22px);
+  border-radius: var(--radius-card);
+  background: var(--admin-soft);
+  overflow-wrap: anywhere;
+}
+
+.lg-admin-order-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.lg-admin-order-heading h3 {
+  margin-bottom: 4px;
+  font-size: 1.04rem;
+}
+
+.lg-admin-order-heading p,
+.lg-admin-order-items small,
+.lg-admin-product small {
+  color: var(--admin-muted);
+  font-size: .82rem;
+}
+
+.lg-admin-state {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  padding: 5px 9px;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  font-size: .82rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.lg-admin-state-preparing {
+  background: #f8e8d0;
+  color: #734717;
+}
+
+.lg-admin-state-ready {
+  background: #e5eee2;
+  color: #395837;
+}
+
+.lg-admin-state-cancelled {
+  background: #f3e7e3;
+  color: #75473f;
+}
+
+.lg-admin-order-items,
+.lg-admin-products {
+  padding: 0;
+  list-style: none;
+}
+
+.lg-admin-order-items {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 12px;
+  padding: 12px 0;
+  border-block: 1px solid var(--admin-border);
+}
+
+.lg-admin-order-items li,
+.lg-admin-order-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: .875rem;
+}
+
+.lg-admin-order-items li > span:last-child,
+.lg-admin-order-total strong {
+  flex: none;
+}
+
+.lg-admin-order-items small,
+.lg-admin-product small {
+  display: block;
+  margin-top: 2px;
+}
+
+.lg-admin-order-actions,
+.lg-admin-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.lg-admin-order-actions p {
+  width: 100%;
+  color: var(--admin-muted);
+  font-size: .875rem;
+  text-align: right;
+}
+
+.lg-admin-products {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.lg-admin-product {
+  display: grid;
+  grid-template-columns: 56px minmax(80px, 1fr) minmax(95px, 135px) minmax(88px, 135px) auto;
+  align-items: center;
+  gap: clamp(8px, 2vw, 16px);
+  padding: 12px 15px;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: var(--admin-surface);
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+
+.lg-admin-product-image {
+  display: grid;
+  width: 56px;
+  height: 50px;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--admin-soft);
+  color: var(--admin-muted);
+}
+
+.lg-admin-product-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lg-admin-product-form {
+  width: min(100%, 630px);
+  margin-bottom: 16px;
+}
+
+.lg-admin-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 13px;
+}
+
+.lg-admin-fields label {
+  display: grid;
+  gap: 5px;
+}
+
+.lg-admin-fields .lg-admin-checkbox {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+}
+
+.lg-admin-checkbox input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--admin-accent);
+}
+
+.lg-admin-field-wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 540px) {
+  .lg-admin {
+    width: calc(100% - 28px);
+  }
+
+  .lg-admin-product {
+    grid-template-columns: 50px 1fr auto;
+    gap: 6px 9px;
+    padding: 9px;
+  }
+
+  .lg-admin-product-image {
+    grid-row: span 2;
+    width: 50px;
+  }
+
+  .lg-admin-product > .lg-admin-state {
+    grid-row: 2;
+    grid-column: 2;
+  }
+
+  .lg-admin-product-price {
+    grid-row: 3;
+    grid-column: 2;
+  }
+
+  .lg-admin-product > button {
+    grid-row: 1 / span 3;
+    grid-column: 3;
+  }
+}
+
+@media (max-width: 365px) {
+  .lg-admin-fields {
+    grid-template-columns: 1fr;
+  }
+}

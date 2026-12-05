@@ -1,0 +1,453 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Check, ClipboardList, Fish, ImageOff,
+  LogOut, Pencil, Plus, RefreshCw, X,
+} from 'lucide-react';
+import { api, discount, money, portionText, statuses } from './shared.js';
+import './admin.css';
+
+const nextStatuses = {
+  received: { status: 'preparing', label: 'Préparer' },
+  preparing: { status: 'ready', label: 'Marquer prête' },
+  ready: { status: 'collected', label: 'Confirmer le retrait' },
+};
+
+const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+});
+
+function Login({ checking, connectionError, onCheck, onLogin }) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await onLogin(password);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="lg-admin-login" aria-labelledby="admin-title">
+      <h1 id="admin-title">Espace équipe</h1>
+      {checking ? <p role="status">Vérification de la session…</p> : (
+        connectionError ? (
+          <>
+            <p role="alert">{connectionError}</p>
+            <button className="lg-admin-primary" type="button" onClick={onCheck}>Réessayer</button>
+          </>
+        ) : (
+          <form onSubmit={submit}>
+            <label htmlFor="admin-password">Mot de passe</label>
+            <input id="admin-password" type="password" required autoComplete="current-password"
+              value={password} onChange={(event) => setPassword(event.target.value)} />
+            {error && <p className="lg-admin-error" role="alert">{error}</p>}
+            <button className="lg-admin-primary" disabled={busy} type="submit">
+              {busy ? 'Connexion…' : 'Se connecter'}
+            </button>
+          </form>
+        )
+      )}
+    </section>
+  );
+}
+
+function OrderCard({ order, onUpdate }) {
+  const [cancelling, setCancelling] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const next = nextStatuses[order.status];
+
+  async function update(status) {
+    setBusy(true);
+    setError('');
+    try {
+      await onUpdate(order.id, status);
+      setCancelling(false);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="lg-admin-order">
+      <header className="lg-admin-order-heading">
+        <div>
+          <h3>Commande {order.number}</h3>
+          <p>{order.name}, {' '}
+            <time dateTime={order.createdAt}>{dateFormatter.format(new Date(order.createdAt))}</time>
+          </p>
+        </div>
+        <span className={`lg-admin-state lg-admin-state-${order.status}`}>{statuses[order.status]}</span>
+      </header>
+      <ul className="lg-admin-order-items">
+        {order.items.map((item) => (
+          <li key={item.id}>
+            <span><strong>{item.quantity} ×</strong> {item.name}
+              <small>{portionText(item.portion)}</small>
+            </span>
+            <span>{money(item.quantity * item.price)}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="lg-admin-order-total"><span>Total à payer sur place</span><strong>{money(order.total)}</strong></div>
+      {next && (
+        <div className="lg-admin-order-actions">
+          {cancelling ? (
+            <>
+              <p>Annuler cette commande ?</p>
+              <button className="lg-admin-secondary" type="button" disabled={busy} onClick={() => setCancelling(false)}>Revenir</button>
+              <button className="lg-admin-danger" type="button" disabled={busy} onClick={() => update('cancelled')}>
+                {busy ? 'Annulation…' : 'Confirmer l’annulation'}
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="lg-admin-secondary" type="button" disabled={busy} onClick={() => setCancelling(true)}>Annuler</button>
+              <button className="lg-admin-primary" type="button" disabled={busy} onClick={() => update(next.status)}>
+                {busy ? 'Mise à jour…' : next.label}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {error && <p className="lg-admin-error" role="alert">{error}</p>}
+    </article>
+  );
+}
+
+function Orders({ orders, onUpdate }) {
+  const [archive, setArchive] = useState(false);
+  const visible = orders.filter((order) => archive ? !nextStatuses[order.status] : nextStatuses[order.status]);
+
+  return (
+    <>
+      <div className="lg-admin-section-heading">
+        <h2>{archive ? 'Historique' : 'Commandes actives'}</h2>
+        <div className="lg-admin-toggle" aria-label="Afficher les commandes">
+          <button type="button" aria-pressed={!archive} onClick={() => setArchive(false)}>Actives</button>
+          <button type="button" aria-pressed={archive} onClick={() => setArchive(true)}>Historique</button>
+        </div>
+      </div>
+      {visible.length ? (
+        <div className="lg-admin-order-grid">
+          {visible.map((order) => <OrderCard key={order.id} order={order} onUpdate={onUpdate} />)}
+        </div>
+      ) : (
+        <div className="lg-admin-empty">
+          <ClipboardList size={27} aria-hidden="true" />
+          <p>{archive ? 'Aucune commande terminée.' : 'Aucune commande en cours.'}</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+const newProduct = { name: '', description: '', image: '', portion: '', price: '', promoPrice: '', available: true };
+
+function ProductForm({ product, onClose, onSave }) {
+  const [values, setValues] = useState(product || newProduct);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const nameField = useRef(null);
+
+  useEffect(() => { nameField.current?.focus(); }, []);
+
+  function change(event) {
+    const { name, type, checked, value } = event.target;
+    setValues((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }));
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    const { name, description, image, portion, price, promoPrice, available } = values;
+    if (promoPrice !== '' && promoPrice != null && Number(promoPrice) >= Number(price)) {
+      setError('Le prix promotionnel doit être inférieur au prix habituel.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(product?.id, {
+        name: name.trim(),
+        description: description.trim(),
+        image: image.trim(),
+        portion: portion.trim(),
+        price: Number(price),
+        promoPrice: promoPrice === '' || promoPrice == null ? null : Number(promoPrice),
+        available,
+      });
+      onClose();
+    } catch (failure) {
+      setError(failure.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="lg-admin-product-form" onSubmit={submit} aria-labelledby="lg-product-form-title">
+      <div className="lg-admin-section-heading">
+        <h3 id="lg-product-form-title">{product ? 'Modifier le produit' : 'Nouveau produit'}</h3>
+        <button className="lg-admin-icon-button" type="button" onClick={onClose} disabled={busy}
+          aria-label="Fermer le formulaire"><X size={20} aria-hidden="true" /></button>
+      </div>
+      <div className="lg-admin-fields">
+        <label>Nom du poisson
+          <input ref={nameField} name="name" value={values.name} onChange={change} required maxLength={100} />
+        </label>
+        <label>Portion
+          <input name="portion" value={values.portion} onChange={change} required maxLength={100} placeholder="Ex. 1 portion, 350 g" />
+        </label>
+        <label className="lg-admin-field-wide">Description
+          <textarea name="description" value={values.description} onChange={change} maxLength={400} rows={3} />
+        </label>
+        <label className="lg-admin-field-wide">Adresse de la photo
+          <input name="image" value={values.image} onChange={change} required maxLength={2000} placeholder="https://…" />
+        </label>
+        <label>Prix habituel (XOF)
+          <input name="price" type="number" value={values.price} onChange={change} required min={1} max={10000000} step={1} />
+        </label>
+        <label>Prix promotionnel (XOF)
+          <input name="promoPrice" type="number" value={values.promoPrice ?? ''} onChange={change} min={1} max={10000000} step={1} />
+        </label>
+        <label className="lg-admin-checkbox lg-admin-field-wide">
+          <input name="available" type="checkbox" checked={values.available} onChange={change} />
+          Disponible à la commande
+        </label>
+      </div>
+      {error && <p className="lg-admin-error" role="alert">{error}</p>}
+      <div className="lg-admin-form-actions">
+        <button className="lg-admin-secondary" type="button" onClick={onClose} disabled={busy}>Annuler</button>
+        <button className="lg-admin-primary" type="submit" disabled={busy}>
+          <Check size={17} aria-hidden="true" /> {busy ? 'Enregistrement…' : 'Enregistrer'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ProductImage({ src }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="lg-admin-product-image">
+      {src && !failed ? <img src={src} alt="" onError={() => setFailed(true)} /> : <ImageOff size={20} aria-hidden="true" />}
+    </span>
+  );
+}
+
+function Products({ products, onSave }) {
+  const [editor, setEditor] = useState(null);
+  const trigger = useRef(null);
+
+  useEffect(() => {
+    if (editor === null && trigger.current) {
+      trigger.current.focus();
+      trigger.current = null;
+    }
+  }, [editor]);
+
+  function startEditing(event, product) {
+    trigger.current = event.currentTarget;
+    setEditor(product);
+  }
+
+  return (
+    <>
+      <div className="lg-admin-section-heading">
+        <h2>Catalogue</h2>
+        <button className="lg-admin-primary" type="button" disabled={editor !== null}
+          onClick={(event) => startEditing(event, {})}>
+          <Plus size={17} aria-hidden="true" /> Ajouter un produit
+        </button>
+      </div>
+      {editor && <ProductForm key={editor.id ?? 'new'} product={editor.id ? editor : null}
+        onClose={() => setEditor(null)} onSave={onSave} />}
+      {products.length ? (
+        <ul className="lg-admin-products">
+          {products.map((product) => (
+            <li key={product.id} className="lg-admin-product">
+              <ProductImage key={product.image} src={product.image} />
+              <span className="lg-admin-product-name"><strong>{product.name}</strong><small>{portionText(product.portion)}</small></span>
+              <span className={`lg-admin-state lg-admin-state-${product.available ? 'ready' : 'cancelled'}`}>
+                {product.available ? 'Disponible' : 'Indisponible'}
+              </span>
+              <span className="lg-admin-product-price">
+                <strong>{money(product.promoPrice ?? product.price)}</strong>
+                {product.promoPrice != null && <small><s>{money(product.price)}</s> ({discount(product)})</small>}
+              </span>
+              <button className="lg-admin-icon-button" type="button" onClick={(event) => startEditing(event, product)}
+                disabled={editor !== null} aria-label={`Modifier ${product.name}`}>
+                <Pencil size={17} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="lg-admin-empty"><Fish size={27} aria-hidden="true" /><p>Aucun produit dans le catalogue.</p></div>
+      )}
+    </>
+  );
+}
+
+export default function Admin() {
+  const [session, setSession] = useState('checking');
+  const [tab, setTab] = useState('orders');
+  const [records, setRecords] = useState(null);
+  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const checkSession = useCallback(async () => {
+    setSession('checking');
+    setError('');
+    try {
+      const data = await api('/api/admin/session');
+      setSession(data.authenticated ? 'active' : 'signed-out');
+    } catch (failure) {
+      setError(failure.message);
+      setSession('failed');
+    }
+  }, []);
+
+  useEffect(() => { checkSession(); }, [checkSession]);
+
+  useEffect(() => {
+    if (session !== 'active') return;
+    let closed = false;
+    let pending = false;
+    const controller = new AbortController();
+    async function load() {
+      if (pending) return;
+      pending = true;
+      try {
+        const data = await api(`/api/admin/${tab}`, { signal: controller.signal });
+        if (!closed) {
+          setRecords({ tab, items: data[tab] });
+          setError('');
+        }
+      } catch (failure) {
+        if (closed) return;
+        if (failure.status === 401) {
+          setSession('signed-out');
+          setRecords(null);
+        } else {
+          setError(failure.message);
+        }
+      } finally {
+        pending = false;
+      }
+    }
+
+    load();
+    const timer = tab === 'orders' ? setInterval(load, 15000) : undefined;
+    return () => {
+      closed = true;
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [session, tab, revision]);
+
+  async function login(password) {
+    await api('/api/admin/login', { method: 'POST', body: { password } });
+    setError('');
+    setActionError('');
+    setSession('active');
+  }
+
+  async function logout() {
+    setActionError('');
+    setLoggingOut(true);
+    try {
+      await api('/api/admin/logout', { method: 'POST' });
+      setRecords(null);
+      setSession('signed-out');
+    } catch (failure) {
+      setActionError(failure.message);
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  async function update(path, method, body, responseKey) {
+    try {
+      const data = await api(path, { method, body });
+      const item = data[responseKey];
+      setRecords((current) => {
+        if (current?.tab !== tab) return current;
+        const items = current.items.some((record) => record.id === item.id)
+          ? current.items.map((record) => record.id === item.id ? item : record)
+          : [...current.items, item];
+        return { tab, items };
+      });
+      setRevision((current) => current + 1);
+    } catch (failure) {
+      if (failure.status === 401) {
+        setSession('signed-out');
+        setRecords(null);
+      }
+      if (failure.status === 409) setRevision((current) => current + 1);
+      throw failure;
+    }
+  }
+
+  function switchTab(target) {
+    if (target === tab) return;
+    setError('');
+    setTab(target);
+  }
+
+  const visible = records?.tab === tab ? records.items : null;
+
+  return (
+    <main id="contenu" className="lg-admin">
+      {session !== 'active' ? (
+        <Login checking={session === 'checking'} connectionError={session === 'failed' ? error : ''}
+          onCheck={checkSession} onLogin={login} />
+      ) : (
+        <>
+          <header className="lg-admin-heading">
+            <h1>Espace équipe</h1>
+            <button className="lg-admin-secondary" type="button" onClick={logout} disabled={loggingOut}>
+              <LogOut size={17} aria-hidden="true" /> Se déconnecter
+            </button>
+          </header>
+          {actionError && <p className="lg-admin-error" role="alert">{actionError}</p>}
+          <div className="lg-admin-navigation">
+            <nav aria-label="Tableau de bord">
+              <button type="button" aria-current={tab === 'orders' ? 'page' : undefined} onClick={() => switchTab('orders')}>
+                <ClipboardList size={18} aria-hidden="true" /> Commandes
+              </button>
+              <button type="button" aria-current={tab === 'products' ? 'page' : undefined} onClick={() => switchTab('products')}>
+                <Fish size={18} aria-hidden="true" /> Catalogue
+              </button>
+            </nav>
+            <button className="lg-admin-icon-button" type="button" aria-label="Actualiser" title="Actualiser"
+              onClick={() => setRevision((current) => current + 1)}>
+              <RefreshCw size={18} aria-hidden="true" />
+            </button>
+          </div>
+          {error && <p className="lg-admin-error" role="alert">{error}</p>}
+          {!visible && !error && <p role="status">Chargement…</p>}
+          {visible && (tab === 'orders' ? (
+            <Orders orders={visible} onUpdate={(id, status) => update(`/api/admin/orders/${id}`, 'PATCH', { status }, 'order')} />
+          ) : (
+            <Products products={visible} onSave={(id, product) => (
+              update(id ? `/api/admin/products/${id}` : '/api/admin/products', id ? 'PATCH' : 'POST', product, 'product')
+            )} />
+          ))}
+        </>
+      )}
+    </main>
+  );
+}
