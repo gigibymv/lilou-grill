@@ -1,17 +1,7 @@
-import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { getCountries, getCountryCallingCode, parsePhoneNumberFromString } from 'libphonenumber-js/min';
+import { useRef, useState } from 'react';
+import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
+import CountryPicker, { choices, countries, defaultCountry } from './CountryPicker.jsx';
 import './phone-field.css';
-
-const defaultCountry = 'CM';
-const names = new Intl.DisplayNames(['fr'], { type: 'region' });
-const countries = Object.fromEntries(getCountries().map((country) => [country, {
-  name: names.of(country),
-  code: getCountryCallingCode(country),
-}]));
-const sorted = Object.keys(countries).filter((country) => country !== defaultCountry)
-  .sort((first, second) => countries[first].name.localeCompare(countries[second].name, 'fr'));
-const choices = [defaultCountry, ...sorted];
 
 function phoneParts(value, preferred) {
   const international = value.trimStart().replace(/^00/, '+');
@@ -32,11 +22,12 @@ export function normalizePhoneInput(value) {
 }
 
 export default function PhoneField({ id, value, onChange, disabled }) {
+  const numberField = useRef(null);
   const [preferred, setPreferred] = useState(defaultCountry);
   const { country, number } = phoneParts(value, preferred);
 
-  function changeCountry(event) {
-    const selected = event.target.value;
+  function changeCountry(selected) {
+    if (selected === country) return;
     setPreferred(selected);
     onChange(number.trim() ? `+${countries[selected].code} ${number}` : '');
   }
@@ -44,7 +35,8 @@ export default function PhoneField({ id, value, onChange, disabled }) {
   function changeNumber(event) {
     const typed = event.target.value;
     if (/^\s*(?:\+|00)/.test(typed)) {
-      setPreferred(phoneParts(typed, country).country);
+      const international = typed.trimStart().replace(/^00/, '+');
+      setPreferred(parsePhoneNumberFromString(international)?.country ?? phoneParts(typed, country).country);
       onChange(typed);
     } else {
       onChange(typed.trim() ? `+${countries[country].code} ${typed}` : '');
@@ -55,17 +47,8 @@ export default function PhoneField({ id, value, onChange, disabled }) {
     <div className="phone-field">
       <label htmlFor={id}>Numéro de téléphone</label>
       <div className="phone-field-controls">
-        <div className="phone-field-country">
-          <select aria-label="Indicatif du pays" autoComplete="tel-country-code" value={country}
-            onChange={changeCountry} disabled={disabled}>
-            {choices.map((item) => (
-              <option key={item} value={item}>+{countries[item].code} {countries[item].name}</option>
-            ))}
-          </select>
-          <span className="phone-field-code" aria-hidden="true">+{countries[country].code}</span>
-          <ChevronDown size={15} aria-hidden="true" />
-        </div>
-        <input id={id} name="phone" type="tel" autoComplete="tel-national" maxLength={50} required
+        <CountryPicker id={id} country={country} disabled={disabled} numberField={numberField} onSelect={changeCountry} />
+        <input ref={numberField} id={id} name="phone" type="tel" autoComplete="tel-national" maxLength={50} required
           value={number} onChange={changeNumber} disabled={disabled} />
       </div>
     </div>

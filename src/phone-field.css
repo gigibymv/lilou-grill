@@ -3,97 +3,156 @@
 
 .phone-field-controls {
   display: grid;
-  grid-template-columns: minmax(0, 5.65rem) minmax(0, 1fr);
-  gap: 7px;
+  grid-template-columns: 5.65rem minmax(0, 1fr);
+  gap: 8px;
 }
 
-.phone-field-country {
-  position: relative;
-  display: grid;
-  min-width: 0;
-}
+.phone-field-country { min-width: 0; }
 
-.phone-field-country > :is(.phone-field-code, svg) {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.phone-field-code {
-  left: 11px;
-  color: var(--ink);
-  font-size: .86rem;
-}
-
-.phone-field-country > svg {
-  right: 10px;
-  color: var(--forest);
-}
-
-.phone-field-country select {
-  appearance: none;
+.country-picker-trigger {
+  display: flex;
   width: 100%;
   min-height: 48px;
-  padding: 9px 30px 9px 11px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 10px;
   border: 1px solid #829485;
   border-radius: var(--radius-field);
   background: var(--paper);
-  color: transparent;
+  color: var(--ink);
   font-size: .86rem;
-  text-overflow: ellipsis;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-.phone-field-country select:focus-visible {
+.country-picker-trigger svg { flex: none; color: var(--forest); }
+.country-picker-trigger:disabled { opacity: .58; }
+.phone-field-country .country-picker-trigger:focus-visible {
   border-color: var(--forest);
-  background: var(--focus);
-  color: transparent;
+  background: var(--soft);
 }
 
-.phone-field-country select:disabled ~ :is(.phone-field-code, svg) { opacity: .65; }
+html:has(.country-picker[open]) { overflow: hidden; }
 
-.phone-field-country option { background: var(--paper); color: var(--ink); }
+.country-picker {
+  --picker-height: min(27rem, calc(var(--picker-viewport-height, 100dvh) - 28px));
+  position: fixed;
+  inset-inline: 0;
+  inset-block: calc(var(--picker-viewport-top, 0px) + (var(--picker-viewport-height, 100dvh) - var(--picker-height)) / 2) auto;
+  width: min(26rem, calc(100% - 28px));
+  max-width: none;
+  height: var(--picker-height);
+  max-height: none;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #adb9aa;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 14px 48px #17231b30;
+}
+
+.country-picker[open], .country-picker-content { display: flex; flex-direction: column; }
+.country-picker-content { flex: 1; min-height: 0; }
+.country-picker::backdrop { background: #171f193d; }
+
+.country-picker-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px 3px 15px;
+}
+
+.country-picker-heading h3 { margin: 0; font-size: 1rem; font-weight: 670; }
+
+.country-picker-close {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: var(--forest);
+}
+
+.country-picker .country-picker-close:focus-visible { background: var(--soft); }
+
+.country-picker-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 14px 9px;
+  padding-inline: 10px;
+  border: 1px solid #879989;
+  border-radius: var(--radius-field);
+  background: var(--paper);
+}
+
+.country-picker-search:focus-within { border-color: var(--forest); }
+.country-picker-search svg { flex: none; color: var(--forest); }
+
+.country-picker .country-picker-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.country-picker .country-picker-search input:focus-visible { background: transparent; }
+
+.country-picker-results {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 0 7px 7px;
+}
+
+.country-picker-results ul { margin: 0; padding: 0; list-style: none; }
+
+.country-picker-results li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content 16px;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 44px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  font-size: .875rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.country-picker-results li[data-active] { background: var(--soft); }
+.country-picker-results li[aria-selected="true"] { font-weight: 650; color: var(--forest); }
+.country-picker-results li > span:first-child { overflow-wrap: anywhere; }
+.country-picker-dial { color: var(--muted); font-variant-numeric: tabular-nums; }
+.country-picker-results p { margin: 0; padding: 10px 8px 15px; color: var(--muted); font-size: .86rem; }
+
+@media (max-width: 640px) {
+  .country-picker {
+    --picker-height: min(25rem, calc(var(--picker-viewport-height, 100dvh) - 28px));
+    inset-block: calc(var(--picker-viewport-top, 0px) + max(12px, env(safe-area-inset-top))) auto;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .country-picker-trigger:not(:disabled, :focus-visible):hover { border-color: var(--forest); }
+  .country-picker-close:not(:focus-visible):hover { background: var(--surface); }
+}
 
 @media (forced-colors: active) {
-  .phone-field-country select,
-  .phone-field-country option {
-    forced-color-adjust: none;
-    background: Field;
-    border-color: ButtonBorder;
-  }
-
-  .phone-field-country option { color: FieldText; }
-
-  .phone-field-country select:focus-visible {
-    outline: 2px solid Highlight;
-    outline-offset: 1px;
-  }
-}
-
-@supports (appearance: base-select) {
-  .phone-field-country select,
-  .phone-field-country select::picker(select) { appearance: base-select; }
-
-  .phone-field-country select::picker-icon { display: none; }
-
-  .phone-field-country select::picker(select) {
-    min-inline-size: min(17rem, calc(100vw - 32px));
-    max-block-size: min(24rem, 62dvh);
-    margin-top: 5px;
-    padding: 4px;
-    border: 1px solid #829485;
-    border-radius: var(--radius-field);
-    background: var(--paper);
-    color: var(--ink);
-    box-shadow: 0 8px 24px #17231b24;
-  }
-
-  .phone-field-country option {
-    padding: 10px;
-    border-radius: 4px;
-  }
-
-  .phone-field-country option:checked { background: var(--soft); color: var(--forest); }
-  .phone-field-country option:focus-visible,
-  .phone-field-country option:hover { background: var(--focus); color: var(--ink); }
+  .country-picker-results li[data-active] { outline: 1px solid Highlight; outline-offset: -1px; }
+  .country-picker-search:focus-within { outline: 1px solid Highlight; }
 }
