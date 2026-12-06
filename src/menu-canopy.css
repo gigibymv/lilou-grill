@@ -123,6 +123,36 @@
 .product-options .product-action { margin-inline-start: auto; padding: 0; }
 .product-options .product-action:only-child { flex: 1; }
 
+.menu-side-suggestions {
+  margin-top: 12px;
+  border-top: 1px solid var(--canopy-line);
+  padding-top: 4px;
+  scroll-margin-bottom: calc(80px + env(safe-area-inset-bottom));
+}
+
+.menu-side-suggestions-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.menu-side-suggestions-heading h5 { margin: 0; font-size: .88rem; font-weight: 650; }
+
+.menu-side-dismiss {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--canopy-ink);
+}
+
+.menu-side-suggestions .product-option-details { color: var(--canopy-ink); }
+
 .product-action {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDown, MapPin, Minus, Plus, ShoppingBag, UserRound } from 'lucide-react';
+import { ArrowDown, MapPin, Minus, Plus, ShoppingBag, UserRound, X } from 'lucide-react';
 import Customer from './Customer.jsx';
 import Admin from './Admin.jsx';
 import BrandMark from './BrandMark.jsx';
@@ -147,7 +147,7 @@ function ProductAction({ product, quantity, onQuantity, animate, option = '' }) 
   );
 }
 
-function ProductRow({ product, grouped, ...controls }) {
+function ProductRow({ product, grouped, children, ...controls }) {
   const Heading = grouped ? 'h4' : 'h3';
   const portion = customerPortionText(product.portion);
   return (
@@ -157,11 +157,12 @@ function ProductRow({ product, grouped, ...controls }) {
       {product.description && <p>{product.description}</p>}
       {!product.available && <p>Indisponible</p>}
       <ProductAction product={product} {...controls} />
+      {children}
     </article>
   );
 }
 
-const specialties = ['Poisson braisé', 'Brochette de bœuf', 'Saucisse', 'Poulet'];
+const specialties = ['Poisson braisé', 'Brochettes de bœuf', 'Saucisse', 'Poulet'];
 
 function HeroSpecialties() {
   return (
@@ -206,7 +207,7 @@ function Showcase({ onSelect, address }) {
   );
 }
 
-function VariantGroup({ name, products, cart, onQuantity, animatedId }) {
+function VariantGroup({ name, products, cart, onQuantity, animatedId, children }) {
   const namesDiffer = products.some((product) => product.name !== products[0].name);
   const showOptionPortion = products.some((product) => product.portion !== products[0].portion);
   const commonPortion = showOptionPortion ? '' : customerPortionText(products[0].portion);
@@ -219,15 +220,18 @@ function VariantGroup({ name, products, cart, onQuantity, animatedId }) {
       {commonPortion && <p>{commonPortion}</p>}
       {commonDescription && <p>{commonDescription}</p>}
       <ul className="product-options">
-        {sorted.map((product) => {
+        {sorted.map((product, index) => {
+          const previous = sorted[index - 1];
+          const showName = namesDiffer && product.name !== previous?.name;
           const portion = showOptionPortion ? customerPortionText(product.portion) : '';
-          const description = commonDescription ? '' : product.description;
+          const description = commonDescription || product.description === previous?.description
+            ? '' : product.description;
           const label = [product.name, portion].filter(Boolean).join(', ');
           return (
             <li key={product.id}>
-              {(namesDiffer || portion || description || !product.available) && (
+              {(showName || portion || description || !product.available) && (
                 <div className="product-option-details">
-                  {namesDiffer && <strong>{product.name}</strong>}
+                  {showName && <strong>{product.name}</strong>}
                   {portion && <span>{portion}</span>}
                   {description && <span>{description}</span>}
                   {!product.available && <span>Indisponible en ligne</span>}
@@ -239,6 +243,7 @@ function VariantGroup({ name, products, cart, onQuantity, animatedId }) {
           );
         })}
       </ul>
+      {children}
     </article>
   );
 }
@@ -254,7 +259,7 @@ function groupProducts(products, getName) {
   return [...groups.values()];
 }
 
-function ProductList({ products, cart, onQuantity, animatedId, grouped = false }) {
+function ProductList({ products, cart, onQuantity, animatedId, renderSides, grouped = false }) {
   const entries = grouped
     ? groupProducts(products, (product) => product.subcategory || '').flatMap((group) =>
       group.name ? [group] : group.products.map((product) => ({ product })))
@@ -263,16 +268,51 @@ function ProductList({ products, cart, onQuantity, animatedId, grouped = false }
     <div className="product-list">
       {entries.map(({ product, name, products: options }) => product ? (
         <ProductRow key={product.id} product={product} grouped={grouped}
-          quantity={cart[product.id] || 0} onQuantity={onQuantity} animate={animatedId === product.id} />
+          quantity={cart[product.id] || 0} onQuantity={onQuantity} animate={animatedId === product.id}>
+          {renderSides([product])}
+        </ProductRow>
       ) : (
-        <VariantGroup key={`group-${name}`} name={name} products={options} cart={cart} onQuantity={onQuantity} animatedId={animatedId} />
+        <VariantGroup key={`group-${name}`} name={name} products={options} cart={cart} onQuantity={onQuantity} animatedId={animatedId}>
+          {renderSides(options)}
+        </VariantGroup>
       ))}
     </div>
   );
 }
 
+function SideSuggestions({ products, cart, onQuantity, animatedId, onClose }) {
+  const panel = useRef(null);
+
+  useEffect(() => {
+    panel.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
+
+  return (
+    <section ref={panel} className="menu-side-suggestions" aria-labelledby="menu-side-suggestions-title">
+      <div className="menu-side-suggestions-heading">
+        <h5 id="menu-side-suggestions-title">Ajouter un accompagnement</h5>
+        <button type="button" className="menu-side-dismiss" onClick={onClose} aria-label="Fermer les suggestions">
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+      <ul className="product-options">
+        {products.map((product) => (
+          <li key={product.id}>
+            <strong className="product-option-details">{product.name}</strong>
+            <ProductAction product={product} quantity={cart[product.id] || 0} onQuantity={onQuantity}
+              animate={animatedId === product.id} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, animatedId }) {
+  const [suggestedDishId, setSuggestedDishId] = useState(null);
+  const suggestionOpener = useRef(null);
   const allProducts = catalog?.products || [];
+  const availableSides = allProducts.filter((product) => product.category === 'side' && product.available);
   const customCategories = uniqueCatalogLabels(allProducts.map((product) => product.categoryLabel))
     .map((label) => ({ id: customCategoryPrefix + catalogLabelKey(label), label }));
   const custom = customCategories.find(({ id }) => id === view);
@@ -285,6 +325,30 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
   const families = products.some((product) => product.family)
     ? groupProducts(products, (product) => product.family || 'Autres produits')
     : [];
+
+  useEffect(() => {
+    setSuggestedDishId(null);
+  }, [view]);
+
+  function changeMenuQuantity(id, delta, event) {
+    onQuantity(id, delta, event);
+    if (delta < 0 || !availableSides.length || (cart[id] || 0) >= maxQuantity) return;
+    const product = products.find((item) => item.id === id);
+    if (!product?.available || product.category !== 'main' || product.categoryLabel) return;
+    suggestionOpener.current = event.currentTarget;
+    setSuggestedDishId(id);
+  }
+
+  function renderSides(dishes) {
+    if (!cart[suggestedDishId] || !availableSides.length || !dishes.some(({ id }) => id === suggestedDishId)) return null;
+    return (
+      <SideSuggestions products={availableSides} cart={cart} onQuantity={onQuantity} animatedId={animatedId}
+        onClose={() => {
+          suggestionOpener.current?.focus({ preventScroll: true });
+          setSuggestedDishId(null);
+        }} />
+    );
+  }
 
   return (
     <main id="contenu" className="layout shop">
@@ -312,12 +376,14 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
             {families.map(({ name, products: items }) => (
               <section className="menu-family" key={name}>
                 <h3>{name}</h3>
-                <ProductList products={items} cart={cart} onQuantity={onQuantity} animatedId={animatedId} grouped />
+                <ProductList products={items} cart={cart} onQuantity={changeMenuQuantity}
+                  animatedId={animatedId} renderSides={renderSides} grouped />
               </section>
             ))}
           </div>
         ) : (
-          <ProductList products={products} cart={cart} onQuantity={onQuantity} animatedId={animatedId} />
+          <ProductList products={products} cart={cart} onQuantity={changeMenuQuantity}
+            animatedId={animatedId} renderSides={renderSides} />
         )}
       </section>
     </main>

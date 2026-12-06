@@ -80,7 +80,7 @@ export const demoSides = [
   },
   {
     id: 'plantain',
-    name: 'Plantain',
+    name: 'Plantains frits',
     description: '',
     portion: '1 portion',
     image: '',
@@ -116,19 +116,21 @@ const demoFish = [
 })))
 
 const sausageComboName = 'Combo saucisse et complément'
-const sausageComboDescription = 'Une saucisse avec des pommes de terre ou du plantain.'
+const sausageComboDescription = 'Une saucisse avec des pommes de terre ou des plantains frits.'
+const sausageGroup = 'Saucisse'
 
 const demoMeats = [
   {
     id: 'saucisses-grillees',
     name: 'Une Saucisse simple',
+    subcategory: sausageGroup,
     portion: '1 saucisse',
     image: '/images/saucisses-grillees.webp',
     price: 1000,
   },
   {
     id: 'brochettes-grillees',
-    name: 'Brochette de bœuf',
+    name: 'Brochettes de bœuf',
     portion: '1 brochette',
     image: '/images/brochettes-grillees.webp',
     price: 1000,
@@ -136,7 +138,7 @@ const demoMeats = [
   {
     id: 'assiette-saucisse-pommes',
     name: sausageComboName,
-    subcategory: sausageComboName,
+    subcategory: sausageGroup,
     description: sausageComboDescription,
     portion: 'Avec pommes de terre',
     price: 1500,
@@ -144,9 +146,9 @@ const demoMeats = [
   {
     id: 'assiette-saucisse-plantain',
     name: sausageComboName,
-    subcategory: sausageComboName,
+    subcategory: sausageGroup,
     description: sausageComboDescription,
-    portion: 'Avec plantain',
+    portion: 'Avec plantains frits',
     price: 1500,
   },
   {
