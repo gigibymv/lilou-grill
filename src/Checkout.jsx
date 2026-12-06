@@ -3,13 +3,23 @@ import {
   ArrowLeft, ArrowRight, Check, CircleAlert, Clipboard, Clock3,
   LoaderCircle, MapPin, Minus, Plus, RefreshCw, ShoppingBag, Wallet, X,
 } from 'lucide-react';
-import { api, effectivePrice, maxQuantity, money, portionText, portions, statuses } from './shared.js';
+import { api, effectivePrice, maxQuantity, money, portionText, portions } from './shared.js';
 import PickupContact from './PickupContact.jsx';
 import PhoneField, { normalizePhoneInput } from './PhoneField.jsx';
 import './checkout.css';
 
 const submissionKey = 'lilou-checkout-submission';
-const progress = ['received', 'preparing', 'ready', 'collected'];
+const orderSteps = [
+  { id: 'received', label: 'Commande reçue', short: 'Reçue' },
+  { id: 'preparing', label: 'Commande en cours de préparation', short: 'Préparation' },
+  { id: 'ready', label: 'Prête au retrait', short: 'Prête' },
+  { id: 'collected', label: 'Commande retirée', short: 'Retirée' },
+];
+const paymentSteps = [
+  { id: 'payment', label: 'Attente de paiement', short: 'Paiement' },
+  { id: 'received', label: 'Commande validée', short: 'Validée' },
+  ...orderSteps.slice(1),
+];
 
 const trackingMessages = {
   received: 'Commande reçue. Vérifiez ici qu’elle est prête avant de passer.',
@@ -440,18 +450,15 @@ function OrangeMoneyPayment({ order, onReported }) {
   return (
     <section className="tracking-card orange-money-payment" aria-labelledby="orange-money-title">
       <h2 id="orange-money-title">Paiement Orange Money</h2>
-      {demo && <p><strong>Démo. N’effectuez aucun transfert.</strong></p>}
       {reference ? (
-        <p>{demo ? 'Référence fictive transmise.' : 'Référence transmise. Lilou Grill vérifie votre paiement avant de lancer la préparation.'}</p>
+        <p>Référence transmise. Validation en cours.</p>
       ) : (
         <>
-          {demo
-            ? <p>Montant de la démo <strong>{money(order.total)}</strong></p>
-            : <p>Envoyez <strong>{money(order.total)}</strong> à ce numéro depuis Orange Money.</p>}
+          <p className="orange-money-amount">{demo ? 'Montant simulé' : 'Montant à envoyer'} <strong>{money(order.total)}</strong></p>
           <div className="orange-money-number">
             <strong>{number}</strong>
             <button className="action-button action-button--gold" type="button" onClick={copyNumber}>
-              <Clipboard size={17} aria-hidden="true" /> Copier le numéro
+              <Clipboard size={17} aria-hidden="true" /> Copier le numéro Orange Money
             </button>
           </div>
           <span className={copyMessage ? 'orange-money-copy' : 'sr-only'} role="status">{copyMessage}</span>
@@ -465,9 +472,7 @@ function OrangeMoneyPayment({ order, onReported }) {
         <form className="orange-money-reference" onSubmit={report}>
           <label htmlFor="orange-money-reference">Référence de transaction</label>
           <input id="orange-money-reference" value={value} onChange={(event) => setValue(event.target.value)}
-            maxLength={80} autoComplete="off" required disabled={busy} aria-describedby="orange-money-reference-help" />
-          <p id="orange-money-reference-help">{demo ? 'Saisissez une référence fictive.' :
-            'Elle figure dans votre SMS de confirmation Orange Money.'}</p>
+             maxLength={80} autoComplete="off" required disabled={busy} />
           {error && <p className="checkout-notice" role="alert">{error}</p>}
           <button className="action-button" type="submit" disabled={busy || !value.trim()}>
             {busy ? 'Envoi en cours…' : 'Envoyer la référence'}
@@ -478,7 +483,7 @@ function OrangeMoneyPayment({ order, onReported }) {
   );
 }
 
-function TrackingProgress({ currentStep, reducedMotion }) {
+function TrackingProgress({ steps, currentStep, reducedMotion }) {
   const track = useRef(null);
   const ember = useRef(null);
   const previousStep = useRef(currentStep);
@@ -488,15 +493,15 @@ function TrackingProgress({ currentStep, reducedMotion }) {
     previousStep.current = currentStep;
     if (reducedMotion || previous === currentStep || previous < 0 || currentStep < 0 || !ember.current.animate) return;
 
-    const steps = track.current.querySelectorAll('.tracking-step-icon');
+    const markers = track.current.querySelectorAll('.tracking-step-icon');
     const origin = track.current.getBoundingClientRect();
     const size = ember.current.offsetWidth;
     function position(step) {
       const rect = step.getBoundingClientRect();
       return [rect.left - origin.left + (rect.width - size) / 2, rect.top - origin.top + (rect.height - size) / 2];
     }
-    const [startX, startY] = position(steps[previous]);
-    const [endX, endY] = position(steps[currentStep]);
+    const [startX, startY] = position(markers[previous]);
+    const [endX, endY] = position(markers[currentStep]);
     const animation = ember.current.animate([
       { transform: `translate(${startX}px, ${startY}px)`, opacity: 0 },
       { opacity: .8, offset: .23 },
@@ -508,16 +513,17 @@ function TrackingProgress({ currentStep, reducedMotion }) {
 
   return (
     <div ref={track} className="tracking-motion">
-      <ol className="tracking-progress">
-        {progress.map((step, index) => (
-          <li key={step} className={index === currentStep ? 'current' : index < currentStep ? 'done' : ''}
+      <ol className="tracking-progress" role="list" style={{ '--tracking-step-count': steps.length }}>
+        {steps.map(({ id, label, short }, index) => (
+          <li key={id} className={index === currentStep ? 'current' : index < currentStep ? 'done' : ''}
             aria-current={index === currentStep ? 'step' : undefined}>
             <span className="tracking-step-icon" aria-hidden="true">
-              {index < currentStep || (index === currentStep && step === 'collected')
+              {index < currentStep || (index === currentStep && id === 'collected')
                 ? <Check size={15} />
                 : index === currentStep ? <Clock3 size={15} /> : <span />}
             </span>
-            <span>{statuses[step]}</span>
+            <span aria-hidden="true">{short}</span>
+            <span className="sr-only">{label}</span>
           </li>
         ))}
       </ol>
@@ -590,7 +596,10 @@ export function Tracking({ token, address, reducedMotion }) {
   }
 
   const awaitingPayment = order?.status === 'received' && order.payment && !order.payment.confirmedAt;
-  const currentStep = order && !awaitingPayment ? progress.indexOf(order.status) : -1;
+  const steps = order?.payment ? paymentSteps : orderSteps;
+  const currentStep = steps.findIndex(({ id }) => id === (awaitingPayment ? 'payment' : order?.status));
+  const progressMessage = awaitingPayment ? 'La préparation commence uniquement après validation du paiement.'
+    : order?.status === 'received' && order.payment ? 'Le paiement a été validé.' : trackingMessages[order?.status];
 
   function paymentReported(updatedOrder) {
     setOrder(updatedOrder);
@@ -612,31 +621,35 @@ export function Tracking({ token, address, reducedMotion }) {
         <>
           <header className="tracking-heading">
             <h1 className="page-title">Commande {order.number}</h1>
-            <p aria-live="polite">{awaitingPayment
-              ? 'Nous lançons la préparation après validation du paiement.'
-              : trackingMessages[order.status]}</p>
           </header>
 
-          {awaitingPayment && <OrangeMoneyPayment key={order.token} order={order} onReported={paymentReported} />}
+          <section className="tracking-overview" aria-labelledby="tracking-status-title">
+            <div className="tracking-card-heading">
+              <h2 id="tracking-status-title">Suivi de commande</h2>
+              <button className="checkout-icon-button" type="button" aria-label="Actualiser le suivi" title="Actualiser le suivi"
+                onClick={() => setReload((current) => current + 1)}>
+                <RefreshCw size={18} aria-hidden="true" />
+              </button>
+            </div>
+            {error && <p className="checkout-notice" role="alert"><CircleAlert size={18} aria-hidden="true" />{error}</p>}
+            {order.status !== 'cancelled' && (
+              <TrackingProgress key={token} steps={steps} currentStep={currentStep} reducedMotion={reducedMotion} />
+            )}
+            <div className="tracking-current" role="status">
+              {order.status !== 'cancelled' && <strong>{steps[currentStep]?.label}</strong>}
+              <p className={awaitingPayment || order.status === 'cancelled' ? 'tracking-payment-warning' : undefined}>{progressMessage}</p>
+            </div>
+          </section>
 
           <div className="tracking-columns">
-            <section className="tracking-card" aria-labelledby="tracking-status-title">
-              <div className="tracking-card-heading">
-                <h2 id="tracking-status-title">Suivi de commande</h2>
-                <button className="checkout-icon-button" type="button" aria-label="Actualiser le suivi" title="Actualiser le suivi"
-                  onClick={() => setReload((current) => current + 1)}>
-                  <RefreshCw size={18} aria-hidden="true" />
-                </button>
-              </div>
-              {error && <p className="checkout-notice" role="alert"><CircleAlert size={18} aria-hidden="true" />{error}</p>}
-              {order.status === 'cancelled' ? (
-                <p className="tracking-cancelled" role="status"><X size={17} aria-hidden="true" /> Annulée</p>
-              ) : (
-                <TrackingProgress key={token} currentStep={currentStep} reducedMotion={reducedMotion} />
+            {awaitingPayment ? <OrangeMoneyPayment key={order.token} order={order} onReported={paymentReported} /> :
+              order.status !== 'cancelled' && (
+                <section className="tracking-card" aria-labelledby="tracking-pickup-title">
+                  <h2 id="tracking-pickup-title">Retrait</h2>
+                  <PickupDetails address={order.address || address} orangeMoney={Boolean(order.payment)}
+                    confirmed={Boolean(order.payment?.confirmedAt)} />
+                </section>
               )}
-              {order.status !== 'cancelled' && !awaitingPayment && <PickupDetails address={order.address || address}
-                orangeMoney={Boolean(order.payment)} confirmed={Boolean(order.payment?.confirmedAt)} />}
-            </section>
 
             <section className="tracking-card" aria-labelledby="tracking-summary-title">
               <h2 id="tracking-summary-title">Votre commande</h2>
