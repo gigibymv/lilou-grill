@@ -162,13 +162,15 @@ a.brand:focus-visible {
 body:has(.shop) .site-nav .is-current:not(:focus-visible) { text-decoration-color: var(--yellow); }
 
 .header-cart {
-  padding: 8px 11px;
-  border: 1px solid var(--page-line);
-  background: var(--paper);
+  min-width: 44px;
+  justify-content: center;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
   color: inherit;
 }
 
-body:has(.shop) .header-cart:not(:focus-visible) { background: #253328; }
+.header-cart:focus-visible .header-cart-label { text-decoration: underline; }
 
 .cart-count {
   position: relative;
@@ -208,39 +210,39 @@ body:has(.shop) .header-cart:not(:focus-visible) { background: #253328; }
 
 .cart-count-old { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none; }
 
+html:has(.cart-shortcut) {
+  --cart-shortcut-size: 56px;
+  --cart-shortcut-bottom: max(16px, calc(env(safe-area-inset-bottom) + 12px));
+  --cart-shortcut-clearance: calc(var(--cart-shortcut-size) + var(--cart-shortcut-bottom) + 12px);
+  scroll-padding-block-end: var(--cart-shortcut-clearance);
+}
+
 .cart-shortcut {
-  --cart-shortcut-bottom: max(14px, env(safe-area-inset-bottom));
+  --button-face: #3b7455;
+  --button-hover: #417b5a;
+  --button-pressed: var(--forest);
+  --button-focus-face: var(--button-face);
+  --button-focus-ink: var(--cream);
+  --button-focus-stroke: var(--yellow);
   position: fixed;
   z-index: 10;
-  inset-inline-end: max(var(--page-gutter), calc((100vw - 1200px) / 2));
+  inset-inline-end: max(clamp(16px, 2vw, 28px), calc(env(safe-area-inset-right) + 12px));
   inset-block-end: var(--cart-shortcut-bottom);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  column-gap: 10px;
-  min-height: 60px;
-  width: min(23rem, calc(100% - 2 * var(--page-gutter)));
-  padding: 8px 12px;
-  font-size: .875rem;
-  text-align: start;
+  inline-size: var(--cart-shortcut-size);
+  block-size: var(--cart-shortcut-size);
+  padding: 0;
+  border-radius: 50%;
 }
 
-.cart-shortcut-icon {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 6px;
-  background: var(--forest);
-  color: var(--cream);
+.cart-shortcut .cart-count {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: -5px;
+  border-radius: 999px;
 }
 
-.cart-shortcut-copy { display: grid; gap: 2px; }
-.cart-shortcut-copy span:last-child { color: var(--muted); font-size: .77rem; font-weight: 550; }
-.cart-shortcut strong { color: var(--forest); font-size: .86rem; font-variant-numeric: tabular-nums; text-align: end; }
-.cart-shortcut-arrow { color: var(--forest); }
-
-html:has(.cart-shortcut) { scroll-padding-block-end: calc(82px + env(safe-area-inset-bottom)); }
-body:has(.cart-shortcut) .site-footer { margin-bottom: calc(82px + env(safe-area-inset-bottom)); }
+.cart-shortcut .cart-count-heat { border-radius: inherit; }
+body:has(.cart-shortcut) .footer-inner { padding-block-end: var(--cart-shortcut-clearance); }
 
 .hero {
   display: grid;
@@ -411,7 +413,10 @@ body:has(.shop) .header-inner { border-color: transparent; }
     text-decoration: underline;
     text-underline-offset: .35em;
   }
-  .header-cart:not(:focus-visible):hover { border-color: currentColor; }
+  .header-cart:hover .header-cart-label {
+    text-decoration: underline;
+    text-underline-offset: .22em;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -421,10 +426,8 @@ body:has(.shop) .header-inner { border-color: transparent; }
   :where(button:not(.action-button)):active:not(:disabled, [aria-disabled="true"], :focus-visible) {
     transform: scale(.98);
   }
-  .cart-shortcut-arrow { transition: transform 165ms cubic-bezier(.23, 1, .32, 1); }
-  @media (hover: hover) and (pointer: fine) {
-    .cart-shortcut:hover .cart-shortcut-arrow { transform: translateX(3px); }
-  }
+  .cart-shortcut { animation: cart-shortcut-in 170ms ease-out; }
+  @keyframes cart-shortcut-in { from { opacity: 0; } }
   .cart-value-change { animation: cart-value-in 150ms cubic-bezier(.23, 1, .32, 1); }
   @keyframes cart-value-in {
     from { opacity: .55; transform: translateY(4px); }
@@ -450,7 +453,6 @@ body:has(.shop) .header-inner { border-color: transparent; }
   }
   .hero-pickup { margin-top: 12px; }
   .hero-photo img { aspect-ratio: 1.45; }
-  .cart-shortcut { width: calc(100% - 2 * var(--page-gutter)); }
 }
 
 @media (max-width: 480px) {
@@ -460,8 +462,6 @@ body:has(.shop) .header-inner { border-color: transparent; }
 
 @media (max-width: 350px) {
   .header-cart-label { display: none; }
-  .cart-shortcut { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .cart-shortcut-arrow { display: none; }
 }
 
 @media (forced-colors: active) {

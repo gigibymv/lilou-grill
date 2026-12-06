@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDown, ArrowRight, MapPin, Minus, Plus, ShoppingBag, UserRound } from 'lucide-react';
+import { ArrowDown, MapPin, Minus, Plus, ShoppingBag, UserRound } from 'lucide-react';
 import Customer from './Customer.jsx';
 import Admin from './Admin.jsx';
 import BrandMark from './BrandMark.jsx';
@@ -76,7 +76,8 @@ function Header({ count, onCart, cartButton, view, onSelect, shopping, account, 
             <UserRound size={18} aria-hidden="true" />
             <span>Mon compte</span>
           </a>
-          <button ref={cartButton} className="header-cart" type="button" onClick={onCart} aria-label={`Panier, ${portions(count)}`}>
+          <button ref={cartButton} className="header-cart" type="button" onClick={onCart} aria-haspopup="dialog"
+            aria-label={`Panier, ${portions(count)}`}>
             <ShoppingBag size={18} aria-hidden="true" />
             <span className="header-cart-label">Panier</span>
             <CartCount count={count} reducedMotion={reducedMotion} />
@@ -87,19 +88,13 @@ function Header({ count, onCart, cartButton, view, onSelect, shopping, account, 
   );
 }
 
-function CartShortcut({ buttonRef, summary, onOpen, animate }) {
-  const { count, total, hasUnavailable } = summary;
+function CartShortcut({ buttonRef, count, hasUnavailable, onOpen, reducedMotion }) {
   const label = hasUnavailable ? 'Vérifier le panier' : 'Voir le panier';
   return (
-    <button ref={buttonRef} className="cart-shortcut action-button action-button--paper" type="button" onClick={onOpen}
-      aria-label={`${label}, ${portions(count)}, ${money(total)}`}>
-      <span className="cart-shortcut-icon"><ShoppingBag size={19} aria-hidden="true" /></span>
-      <span className="cart-shortcut-copy">
-        <span>{label}</span>
-        <span key={count} className={animate ? 'cart-value-change' : undefined}>{portions(count)}</span>
-      </span>
-      <strong key={total} className={animate ? 'cart-value-change' : undefined}>{money(total)}</strong>
-      <ArrowRight className="cart-shortcut-arrow" size={17} aria-hidden="true" />
+    <button ref={buttonRef} className="cart-shortcut action-button" type="button" onClick={onOpen}
+      aria-haspopup="dialog" aria-label={`${label}, ${portions(count)}`}>
+      <ShoppingBag size={24} aria-hidden="true" />
+      <CartCount count={count} reducedMotion={reducedMotion} />
     </button>
   );
 }
@@ -309,8 +304,9 @@ function App() {
     if (!control?.isConnected || !cartShortcut.current) return;
     const item = control.getBoundingClientRect();
     const shortcut = cartShortcut.current.getBoundingClientRect();
-    if (item.right > shortcut.left && item.left < shortcut.right && item.bottom > shortcut.top) {
-      window.scrollBy({ top: Math.ceil(item.bottom - shortcut.top + 8) });
+    if (item.right > shortcut.left && item.left < shortcut.right + 5 &&
+      item.bottom > shortcut.top - 5 && item.top < shortcut.bottom) {
+      window.scrollBy({ top: Math.ceil(item.bottom - shortcut.top + 12) });
     }
   }, [count]);
   useEffect(() => {
@@ -402,7 +398,8 @@ function App() {
       )}
       <Footer address={catalog?.address} reducedMotion={reducedMotion} />
       {shopping && catalog && count > 0 && (
-        <CartShortcut buttonRef={cartShortcut} summary={summary} onOpen={openCart} animate={Boolean(animatedId)} />
+        <CartShortcut buttonRef={cartShortcut} count={count} hasUnavailable={summary.hasUnavailable}
+          onOpen={openCart} reducedMotion={reducedMotion} />
       )}
       <CartDrawer open={cartOpen} onClose={closeCart} cart={cart} setCart={setCart}
         products={products} summary={summary} onQuantity={changeQuantity} announcement={announcement} animatedId={animatedId}
