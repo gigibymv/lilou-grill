@@ -402,7 +402,8 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
 }
 
 function OrangeMoneyPayment({ order, onReported }) {
-  const { number, reference, demo } = order.payment;
+  const { reference, demo } = order.payment;
+  const number = demo ? '+237 694 938 665' : order.payment.number;
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(reference ?? '');
   const [busy, setBusy] = useState(false);
@@ -411,10 +412,10 @@ function OrangeMoneyPayment({ order, onReported }) {
 
   async function copyNumber() {
     try {
-      await navigator.clipboard.writeText(number.replaceAll(' ', '').replace('+237', ''));
+      await navigator.clipboard.writeText(number.replace(/\s/g, ''));
       setCopyMessage('Numéro copié.');
     } catch {
-      setCopyMessage(demo ? 'Sélectionnez le numéro fictif pour le copier.' : 'Sélectionnez le numéro affiché pour le copier.');
+      setCopyMessage('Sélectionnez le numéro affiché pour le copier.');
     }
   }
 
@@ -439,12 +440,7 @@ function OrangeMoneyPayment({ order, onReported }) {
   return (
     <section className="tracking-card orange-money-payment" aria-labelledby="orange-money-title">
       <h2 id="orange-money-title">Paiement Orange Money</h2>
-      {demo && (
-        <p>
-          <strong>Démo. N’effectuez aucun transfert.</strong><br />
-          Numéro Orange Money de Lilou Grill <strong>+237 694 938 665</strong>
-        </p>
-      )}
+      {demo && <p><strong>Démo. N’effectuez aucun transfert.</strong></p>}
       {reference ? (
         <p>{demo ? 'Référence fictive transmise.' : 'Référence transmise. Lilou Grill vérifie votre paiement avant de lancer la préparation.'}</p>
       ) : (
@@ -453,9 +449,9 @@ function OrangeMoneyPayment({ order, onReported }) {
             ? <p>Montant de la démo <strong>{money(order.total)}</strong></p>
             : <p>Envoyez <strong>{money(order.total)}</strong> à ce numéro depuis Orange Money.</p>}
           <div className="orange-money-number">
-            <strong>{demo && 'Numéro fictif · '}{number}</strong>
+            <strong>{number}</strong>
             <button className="action-button action-button--gold" type="button" onClick={copyNumber}>
-              <Clipboard size={17} aria-hidden="true" /> {demo ? 'Copier le numéro fictif' : 'Copier le numéro'}
+              <Clipboard size={17} aria-hidden="true" /> Copier le numéro
             </button>
           </div>
           <span className={copyMessage ? 'orange-money-copy' : 'sr-only'} role="status">{copyMessage}</span>

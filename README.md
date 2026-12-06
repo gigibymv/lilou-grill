@@ -25,7 +25,7 @@ Définissez `DEMO=false`, `ADMIN_PASSWORD` (12 caractères minimum) et `PICKUP_A
 
 Pour demander le paiement Orange Money avant la préparation, définissez `ORANGE_MONEY_NUMBER` avec le numéro qui reçoit les transferts, au format `+237` suivi de neuf chiffres. Le client copie le numéro dans le suivi de sa commande et transmet la référence du transfert. Dans `/equipe`, vérifiez la référence et le montant dans Orange Money avant de cliquer sur **Valider le paiement**. Sans cette variable, les nouvelles commandes sont payables au comptoir.
 
-Avec `DEMO=true`, définissez `ORANGE_MONEY_NUMBER="+237 000 000 000"` pour essayer le parcours avec une référence fictive. Le mode démo affiche toujours ce numéro fictif lorsque le paiement est activé.
+Avec `DEMO=true`, définissez `ORANGE_MONEY_NUMBER="+237 000 000 000"` pour tester le parcours. La page affiche le numéro de Lilou Grill et indique de saisir une référence fictive sans faire de transfert.
 
 Le catalogue, les commandes et les comptes sont enregistrés dans SQLite. Choisissez un `DB_PATH` distinct de celui de la démo sur un volume persistant et sauvegardé. Le chemin par défaut est `data/lilou.sqlite`.
 
