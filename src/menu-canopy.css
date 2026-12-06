@@ -249,6 +249,7 @@
   border: 0;
   border-radius: calc(var(--radius-control) + 6px);
   background-clip: content-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .product-quantity .action-button:focus-visible {
