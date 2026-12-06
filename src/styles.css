@@ -102,6 +102,8 @@ img { display: block; max-width: 100%; }
   border-bottom: 1px solid var(--page-line);
 }
 
+.team-header-inner { display: flex; }
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -113,6 +115,7 @@ img { display: block; max-width: 100%; }
 }
 
 .brand svg { width: 1.1em; height: 1.1em; color: var(--forest); stroke-width: 2.25; }
+.brand-logo { width: clamp(98px, 9vw, 120px); height: auto; }
 body:has(.shop) .brand:not(:focus-visible) svg { color: var(--yellow); }
 .brand:focus-visible svg { color: currentColor; }
 

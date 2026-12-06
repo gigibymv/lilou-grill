@@ -21,15 +21,24 @@ function readCart() {
   }
 }
 
-function Brand() {
+function Brand({ team }) {
   return (
     <a className="brand" href="/" aria-label="Lilou Grill, accueil">
-      <Flame aria-hidden="true" /><span>Lilou Grill</span>
+      {team ? <img className="brand-logo" src="/images/lilou-grill-logo.svg" alt="" width={657} height={289} /> : (
+        <><Flame aria-hidden="true" /><span>Lilou Grill</span></>
+      )}
     </a>
   );
 }
 
-function Header({ count, onCart, cartButton, view, onSelect, shopping, account }) {
+function Header({ count, onCart, cartButton, view, onSelect, shopping, account, team }) {
+  if (team) {
+    return (
+      <header className="site-header">
+        <div className="layout header-inner team-header-inner"><Brand team /></div>
+      </header>
+    );
+  }
   return (
     <header className="site-header">
       <div className="layout header-inner">
@@ -251,11 +260,11 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
   );
 }
 
-function Footer({ address }) {
+function Footer({ address, team }) {
   return (
     <footer className="site-footer">
       <div className="layout footer-inner">
-        <Brand />
+        <Brand team={team} />
         <div className="footer-location">
           <div>{address || 'Retrait chez Lilou Grill'}</div>
           <PickupContact />
@@ -370,12 +379,12 @@ function App() {
     <>
       <a className="skip-link" href="#contenu">Aller au contenu</a>
       <Header count={count} onCart={openCart} cartButton={cartButton}
-        view={view} onSelect={selectView} shopping={shopping} account={account} />
+        view={view} onSelect={selectView} shopping={shopping} account={account} team={team} />
       {team ? <Admin /> : account ? <Customer /> : token ? <Tracking token={token} address={catalog?.address} /> : (
         <Shop catalog={catalog} loadError={loadError} reload={reload} view={view} onSelect={selectView}
           cart={cart} onQuantity={changeQuantity} animatedId={animatedId} />
       )}
-      <Footer address={catalog?.address} />
+      <Footer address={catalog?.address} team={team} />
       {shopping && catalog && count > 0 && (
         <CartShortcut buttonRef={cartShortcut} summary={summary} onOpen={openCart} animate={Boolean(animatedId)} />
       )}
