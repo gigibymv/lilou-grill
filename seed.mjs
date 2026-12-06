@@ -115,10 +115,13 @@ const demoFish = [
   family: 'Poissons',
 })))
 
+const sausageComboName = 'Combo saucisse et complément'
+const sausageComboDescription = 'Une saucisse avec des pommes de terre ou du plantain.'
+
 const demoGrillades = [
   {
     id: 'saucisses-grillees',
-    name: 'Saucisse grillée',
+    name: 'Une Saucisse simple',
     portion: '1 saucisse',
     image: '/images/saucisses-grillees.webp',
     price: 1000,
@@ -132,15 +135,17 @@ const demoGrillades = [
   },
   {
     id: 'assiette-saucisse-pommes',
-    name: 'Assiette de saucisse',
-    subcategory: 'Assiette de saucisse',
+    name: sausageComboName,
+    subcategory: sausageComboName,
+    description: sausageComboDescription,
     portion: 'Avec pommes de terre',
     price: 1500,
   },
   {
     id: 'assiette-saucisse-plantain',
-    name: 'Assiette de saucisse',
-    subcategory: 'Assiette de saucisse',
+    name: sausageComboName,
+    subcategory: sausageComboName,
+    description: sausageComboDescription,
     portion: 'Avec plantain',
     price: 1500,
   },

@@ -7,7 +7,7 @@ import BrandMark from './BrandMark.jsx';
 import CartCount from './CartCount.jsx';
 import { CartDrawer, Tracking } from './Checkout.jsx';
 import PickupContact from './PickupContact.jsx';
-import { api, cartSummary, catalogLabelKey, discount, effectivePrice, maxQuantity, money, portionText, portions, uniqueCatalogLabels } from './shared.js';
+import { api, cartSummary, catalogLabelKey, customerPortionText, discount, effectivePrice, maxQuantity, money, portions, uniqueCatalogLabels } from './shared.js';
 import './styles.css';
 import './buttons.css';
 import './menu-canopy.css';
@@ -98,15 +98,6 @@ function CartShortcut({ buttonRef, count, hasUnavailable, onOpen, reducedMotion 
   );
 }
 
-function ProductImage({ product, eager = false }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  useEffect(() => setImageFailed(false), [product.image]);
-  return product.image && !imageFailed ? (
-    <img src={product.image} alt="" width="512" height="512" loading={eager ? 'eager' : 'lazy'}
-      onError={() => setImageFailed(true)} />
-  ) : null;
-}
-
 function Price({ product }) {
   return (
     <div className="price-line">
@@ -158,15 +149,13 @@ function ProductAction({ product, quantity, onQuantity, animate, option = '' }) 
 
 function ProductRow({ product, grouped, ...controls }) {
   const Heading = grouped ? 'h4' : 'h3';
+  const portion = customerPortionText(product.portion);
   return (
-    <article className={product.image ? 'product-row' : 'product-row product-row-no-photo'}>
-      {product.image && <div className="product-photo"><ProductImage product={product} /></div>}
-      <div className="product-body">
-        <Heading>{product.name}</Heading>
-        <p>{portionText(product.portion)}</p>
-        {product.description && <p>{product.description}</p>}
-        {!product.available && <span className="portion">Indisponible</span>}
-      </div>
+    <article className="product-card">
+      <Heading>{product.name}</Heading>
+      {portion && <p>{portion}</p>}
+      {product.description && <p>{product.description}</p>}
+      {!product.available && <p>Indisponible</p>}
       <ProductAction product={product} {...controls} />
     </article>
   );
@@ -218,40 +207,37 @@ function Showcase({ onSelect, address }) {
 }
 
 function VariantGroup({ name, products, cart, onQuantity, animatedId }) {
-  const photo = products.find((product) => product.image);
   const namesDiffer = products.some((product) => product.name !== products[0].name);
-  const commonPortion = products.every((product) => product.portion === products[0].portion)
-    ? portionText(products[0].portion)
-    : '';
+  const showOptionPortion = products.some((product) => product.portion !== products[0].portion);
+  const commonPortion = showOptionPortion ? '' : customerPortionText(products[0].portion);
   const commonDescription = products.every((product) => product.description === products[0].description)
     ? products[0].description : '';
   const sorted = [...products].sort((a, b) => effectivePrice(a) - effectivePrice(b));
   return (
-    <article className="product-group">
-      <header className="product-group-heading">
-        {photo && <div className="product-group-photo"><ProductImage product={photo} /></div>}
-        <div>
-          <h4>{name}</h4>
-          {commonPortion && <p>{commonPortion}</p>}
-          {commonDescription && <p>{commonDescription}</p>}
-        </div>
-      </header>
+    <article className="product-card">
+      <h4>{name}</h4>
+      {commonPortion && <p>{commonPortion}</p>}
+      {commonDescription && <p>{commonDescription}</p>}
       <ul className="product-options">
-        {sorted.map((product) => (
-          <li key={product.id}>
-            {(namesDiffer || !commonPortion || (product.description && !commonDescription) || !product.available) && (
-              <div className="product-option-details">
-                {namesDiffer && <strong>{product.name}</strong>}
-                {!commonPortion && <span>{portionText(product.portion)}</span>}
-                {product.description && !commonDescription && <span>{product.description}</span>}
-                {!product.available && <span>Indisponible en ligne</span>}
-              </div>
-            )}
-            <ProductAction product={product} quantity={cart[product.id] || 0} onQuantity={onQuantity}
-              animate={animatedId === product.id}
-              option={`${product.name}${commonPortion ? '' : `, ${portionText(product.portion)},`} à ${money(effectivePrice(product))}`} />
-          </li>
-        ))}
+        {sorted.map((product) => {
+          const portion = showOptionPortion ? customerPortionText(product.portion) : '';
+          const description = commonDescription ? '' : product.description;
+          const label = [product.name, portion].filter(Boolean).join(', ');
+          return (
+            <li key={product.id}>
+              {(namesDiffer || portion || description || !product.available) && (
+                <div className="product-option-details">
+                  {namesDiffer && <strong>{product.name}</strong>}
+                  {portion && <span>{portion}</span>}
+                  {description && <span>{description}</span>}
+                  {!product.available && <span>Indisponible en ligne</span>}
+                </div>
+              )}
+              <ProductAction product={product} quantity={cart[product.id] || 0} onQuantity={onQuantity}
+                animate={animatedId === product.id} option={`${label} à ${money(effectivePrice(product))}`} />
+            </li>
+          );
+        })}
       </ul>
     </article>
   );

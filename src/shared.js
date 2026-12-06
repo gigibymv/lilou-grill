@@ -20,6 +20,11 @@ export function portionText(portion) {
   return portion.replaceAll(' · ', ', ');
 }
 
+export function customerPortionText(portion) {
+  const text = portionText(portion);
+  return /^1\s+(poisson|boisson|bouteille|saucisse)$/i.test(text.trim()) ? '' : text;
+}
+
 export const statuses = {
   received: 'Reçue',
   preparing: 'En préparation',

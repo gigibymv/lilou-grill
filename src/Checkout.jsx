@@ -3,7 +3,7 @@ import {
   ArrowLeft, ArrowRight, Check, CircleAlert, Clipboard, Clock3,
   LoaderCircle, MapPin, Minus, Plus, RefreshCw, ShoppingBag, Wallet, X,
 } from 'lucide-react';
-import { api, effectivePrice, maxQuantity, money, portionText, portions } from './shared.js';
+import { api, customerPortionText, effectivePrice, maxQuantity, money, portions } from './shared.js';
 import PickupContact from './PickupContact.jsx';
 import PhoneField, { normalizePhoneInput } from './PhoneField.jsx';
 import './checkout.css';
@@ -293,17 +293,15 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
               <ul className="cart-items">
                 {items.map(({ product, quantity }) => {
                   const unitPrice = effectivePrice(product);
-                  const label = product.subcategory ? `${product.name}, ${portionText(product.portion)}, à ${money(unitPrice)}` : product.name;
+                  const portion = customerPortionText(product.portion);
+                  const label = product.subcategory
+                    ? [product.name, portion, `à ${money(unitPrice)}`].filter(Boolean).join(', ')
+                    : product.name;
                   return (
-                    <li key={product.id} className={product.image ? 'cart-item' : 'cart-item cart-item-no-photo'}>
-                      {product.image && (
-                        <div className="cart-item-photo">
-                          <img src={product.image} alt="" referrerPolicy="no-referrer" />
-                        </div>
-                      )}
+                    <li key={product.id} className="cart-item">
                       <div className="cart-item-info">
                         <strong>{product.name}</strong>
-                        <span>{product.available ? portionText(product.portion) : 'Indisponible'}</span>
+                        {!product.available ? <span>Indisponible</span> : portion && <span>{portion}</span>}
                         {product.subcategory && quantity > 1 && <span>{money(unitPrice)} / portion</span>}
                         <div className="cart-quantity" role="group" aria-label={`Quantité de ${label}`}>
                           <button type="button" onClick={(event) => subtract(product, quantity, event)} disabled={busy} aria-label={`Retirer une portion de ${label}`}>
@@ -662,12 +660,15 @@ export function Tracking({ token, address, reducedMotion }) {
             <section className="tracking-card" aria-labelledby="tracking-summary-title">
               <h2 id="tracking-summary-title">Votre commande</h2>
               <ul className="tracking-items">
-                {order.items.map((item) => (
-                  <li key={item.id}>
-                    <div><strong>{item.quantity} × {item.name}</strong><span>{portionText(item.portion)}</span></div>
-                    <strong>{money(item.price * item.quantity)}</strong>
-                  </li>
-                ))}
+                {order.items.map((item) => {
+                  const portion = customerPortionText(item.portion);
+                  return (
+                    <li key={item.id}>
+                      <div><strong>{item.quantity} × {item.name}</strong>{portion && <span>{portion}</span>}</div>
+                      <strong>{money(item.price * item.quantity)}</strong>
+                    </li>
+                  );
+                })}
               </ul>
               <div className="cart-total"><span>Total</span><strong>{money(order.total)}</strong></div>
             </section>
