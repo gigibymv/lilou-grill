@@ -409,6 +409,17 @@ function ProductImage({ src }) {
 function Products({ products, onSave }) {
   const [editor, setEditor] = useState(null);
   const trigger = useRef(null);
+  const groups = new Map([
+    ['plat', { title: 'Plats', products: [] }],
+    ['accompagnement', { title: 'Accompagnements', products: [] }],
+    ['boissons', { title: 'Boissons', products: [] }],
+  ]);
+  for (const product of products) {
+    const title = productCategoryLabel(product);
+    const key = catalogLabelKey(title);
+    if (!groups.has(key)) groups.set(key, { title, products: [] });
+    groups.get(key).products.push(product);
+  }
 
   useEffect(() => {
     if (editor === null && trigger.current) {
@@ -434,29 +445,36 @@ function Products({ products, onSave }) {
       {editor && <ProductForm key={editor.id ?? 'new'} product={editor.id ? editor : null} products={products}
         onClose={() => setEditor(null)} onSave={onSave} />}
       {products.length ? (
-        <ul className="lg-admin-products">
-          {products.map((product) => (
-            <li key={product.id} className="lg-admin-product">
-              <ProductImage key={product.image} src={product.image} />
-              <span className="lg-admin-product-name">
-                <strong>{product.name}</strong>
-                <small>{[product.categoryLabel || (product.category === 'side' && 'Accompagnement'), product.family, product.subcategory,
-                  portionText(product.portion)].filter(Boolean).join(' · ')}</small>
-              </span>
-              <span className={`lg-admin-state lg-admin-state-${product.available ? 'ready' : 'cancelled'}`}>
-                {product.available ? 'Disponible' : 'Indisponible'}
-              </span>
-              <span className="lg-admin-product-price">
-                <strong>{money(product.promoPrice ?? product.price)}</strong>
-                {product.promoPrice != null && <small><s>{money(product.price)}</s> ({discount(product)})</small>}
-              </span>
-              <button className="lg-admin-icon-button" type="button" onClick={(event) => startEditing(event, product)}
-                disabled={editor !== null} aria-label={`Modifier ${product.name}${product.subcategory ? `, ${portionText(product.portion)}, à ${money(product.price)}` : ''}`}>
-                <Pencil size={17} aria-hidden="true" />
-              </button>
-            </li>
+        <div className="lg-admin-product-groups">
+          {[...groups].filter(([, group]) => group.products.length > 0).map(([key, group]) => (
+            <section className="lg-admin-product-group" key={key} aria-label={group.title}>
+              <h3>{group.title}</h3>
+              <ul className="lg-admin-products">
+                {group.products.map((product) => (
+                  <li key={product.id} className="lg-admin-product">
+                    <ProductImage key={product.image} src={product.image} />
+                    <span className="lg-admin-product-name">
+                      <strong>{product.name}</strong>
+                      <small>{[product.categoryLabel || (product.category === 'side' && 'Accompagnement'), product.family, product.subcategory,
+                        portionText(product.portion)].filter(Boolean).join(' · ')}</small>
+                    </span>
+                    <span className={`lg-admin-state lg-admin-state-${product.available ? 'ready' : 'cancelled'}`}>
+                      {product.available ? 'Disponible' : 'Indisponible'}
+                    </span>
+                    <span className="lg-admin-product-price">
+                      <strong>{money(product.promoPrice ?? product.price)}</strong>
+                      {product.promoPrice != null && <small><s>{money(product.price)}</s> ({discount(product)})</small>}
+                    </span>
+                    <button className="lg-admin-icon-button" type="button" onClick={(event) => startEditing(event, product)}
+                      disabled={editor !== null} aria-label={`Modifier ${product.name}${product.subcategory ? `, ${portionText(product.portion)}, à ${money(product.price)}` : ''}`}>
+                      <Pencil size={17} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       ) : (
         <div className="lg-admin-empty"><Fish size={27} aria-hidden="true" /><p>Aucun produit dans le catalogue.</p></div>
       )}

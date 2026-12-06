@@ -337,10 +337,11 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
     .map((label) => ({ id: customCategoryPrefix + catalogLabelKey(label), label }));
   const custom = customCategories.find(({ id }) => id === view);
   const activeView = (custom || menuCategories.some(({ id }) => id === view)) ? view : 'dishes';
+  const drinksView = custom?.id === customCategoryPrefix + 'boissons';
   const products = allProducts.filter((product) => custom
-    ? custom.id === customCategoryPrefix + catalogLabelKey(product.categoryLabel)
+    ? custom.id === customCategoryPrefix + catalogLabelKey(product.categoryLabel) && (!drinksView || product.available)
     : !product.categoryLabel && (product.category === 'side') === (activeView === 'sides'));
-  if (custom?.id === customCategoryPrefix + 'boissons') {
+  if (drinksView) {
     products.sort((first, second) => drinkNameOrder.compare(first.name, second.name));
   }
   const emptyMessage = activeView === 'sides'
