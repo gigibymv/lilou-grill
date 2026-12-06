@@ -343,7 +343,6 @@ function Footer({ address, reducedMotion }) {
           <p>{address || 'Chez Lilou Grill'}</p>
           <PickupContact />
         </div>
-        <a className="footer-team" href="/equipe">Espace équipe</a>
       </div>
     </footer>
   );

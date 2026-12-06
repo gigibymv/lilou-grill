@@ -357,23 +357,13 @@ body:has(.shop) .site-footer { background: #222d24; }
 
 .footer-inner {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: 14px clamp(20px, 5vw, 64px);
   padding-block: clamp(20px, 4vw, 36px) max(20px, env(safe-area-inset-bottom));
 }
 
 .footer-inner .brand { width: 92px; }
-.footer-team {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  min-height: 44px;
-  font-size: .8rem;
-  color: var(--page-muted);
-  text-decoration: underline;
-  text-underline-offset: .22em;
-}
 
 .footer-location h2 {
   margin: 0 0 6px;
