@@ -26,6 +26,7 @@
 
 .menu-filters button {
   min-width: 44px;
+  max-width: 100%;
   min-height: 44px;
   margin-bottom: -1px;
   padding: 8px 0;
@@ -35,6 +36,7 @@
   color: var(--canopy-muted);
   font-size: clamp(.75rem, 2.25vw, .9rem);
   font-weight: 620;
+  overflow-wrap: anywhere;
 }
 
 .menu-filters button[aria-pressed="true"] {

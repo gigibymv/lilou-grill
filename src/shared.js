@@ -1,5 +1,17 @@
 const currency = new Intl.NumberFormat('fr-FR');
 
+export function catalogLabelKey(label = '') {
+  return label.trim().toLocaleLowerCase('fr').normalize('NFD').replace(/\p{Mark}/gu, '').replace(/\s+/g, ' ');
+}
+
+export function uniqueCatalogLabels(labels) {
+  const unique = new Map();
+  for (const label of labels) {
+    if (label && !unique.has(catalogLabelKey(label))) unique.set(catalogLabelKey(label), label);
+  }
+  return [...unique.values()];
+}
+
 export function money(amount) {
   return `${currency.format(amount)} F CFA`;
 }

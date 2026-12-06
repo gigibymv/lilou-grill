@@ -70,7 +70,7 @@ async function saveProduct(database, body, id) {
   if (!id) {
     const product = productChanges(body, crypto.randomUUID())
     await database.prepare(`INSERT INTO products (${productFields}, photo)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(product.id, ...productValues(product), product.photo).run()
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(product.id, ...productValues(product), product.photo).run()
     return formatProduct(product)
   }
   const current = await database.prepare(`SELECT ${productFields} FROM products WHERE id = ?`).bind(id).first()
@@ -78,9 +78,9 @@ async function saveProduct(database, body, id) {
   const next = productChanges(body, id, formatProduct(current))
   const saved = await database.prepare(`
     UPDATE products SET name = ?, portion = ?, description = ?, image = ?, price = ?, promoPrice = ?, available = ?,
-      category = ?, family = ?, subcategory = ?, photo = CASE WHEN image = ? THEN photo ELSE ? END
+      category = ?, family = ?, subcategory = ?, categoryLabel = ?, photo = CASE WHEN image = ? THEN photo ELSE ? END
     WHERE id = ? AND name = ? AND portion = ? AND description = ? AND image = ?
-      AND price = ? AND promoPrice IS ? AND available = ? AND category = ? AND family = ? AND subcategory = ?
+      AND price = ? AND promoPrice IS ? AND available = ? AND category = ? AND family = ? AND subcategory = ? AND categoryLabel = ?
     RETURNING ${productFields}
   `).bind(...productValues(next), next.image, next.photo, id, ...productValues(current)).first()
   if (!saved) throw new ApiError(409, 'Le produit a changé. Actualisez le catalogue avant de le modifier.')

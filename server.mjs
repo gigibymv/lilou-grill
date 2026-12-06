@@ -167,6 +167,9 @@ function openDatabase(filename, demo) {
     if (!productColumns.some(({ name }) => name === 'family')) {
       database.exec(readFileSync(resolve(workspace, 'cloudflare/migrations/0007_product_families.sql'), 'utf8'))
     }
+    if (!productColumns.some(({ name }) => name === 'categoryLabel')) {
+      database.exec(readFileSync(resolve(workspace, 'cloudflare/migrations/0008_product_category_labels.sql'), 'utf8'))
+    }
     for (const column of ['orangeMoneyNumber', 'paymentReference', 'paymentConfirmedAt']) {
       if (!columns.some(({ name }) => name === column)) database.exec(`ALTER TABLE orders ADD COLUMN ${column} TEXT`)
     }
@@ -194,7 +197,7 @@ function transaction(database, action) {
 
 function insertProduct(database, product) {
   database.prepare(`
-    INSERT INTO products (${productFields}, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO products (${productFields}, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(product.id, ...productValues(product), product.photo ?? null)
 }
 
@@ -644,7 +647,7 @@ export function createApp({
             const next = productChanges(patch, id, formatProduct(row))
             database.prepare(`
               UPDATE products SET name = ?, portion = ?, description = ?, image = ?,
-              price = ?, promoPrice = ?, available = ?, category = ?, family = ?, subcategory = ?,
+              price = ?, promoPrice = ?, available = ?, category = ?, family = ?, subcategory = ?, categoryLabel = ?,
               photo = CASE WHEN image = ? THEN photo ELSE ? END WHERE id = ?
             `).run(...productValues(next), next.image, next.photo, id)
             return formatProduct(next)

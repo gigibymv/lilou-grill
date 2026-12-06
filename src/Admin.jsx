@@ -3,7 +3,8 @@ import {
   Check, ClipboardList, Fish, ImageOff,
   LogOut, Pencil, Plus, RefreshCw, X,
 } from 'lucide-react';
-import { api, discount, money, orderStatus, portionText, statuses } from './shared.js';
+import { api, catalogLabelKey, discount, money, orderStatus, portionText, statuses, uniqueCatalogLabels } from './shared.js';
+import CatalogPicker from './CatalogPicker.jsx';
 import { productPhoto } from './product-photo.js';
 import './admin.css';
 
@@ -225,8 +226,14 @@ function Orders({ orders, onUpdate, onConfirmPayment }) {
 
 const newProduct = {
   name: '', description: '', image: '', portion: '', price: '', promoPrice: '', available: true,
-  category: 'main', family: '', subcategory: '',
+  category: 'main', categoryLabel: '', family: '', subcategory: '',
 };
+
+const defaultCategories = { main: 'Plat', side: 'Accompagnement' };
+
+function productCategoryLabel(product) {
+  return product.categoryLabel || defaultCategories[product.category || 'main'];
+}
 
 function ProductForm({ product, products, onClose, onSave }) {
   const [values, setValues] = useState(product || newProduct);
@@ -236,11 +243,13 @@ function ProductForm({ product, products, onClose, onSave }) {
   const [preview, setPreview] = useState('');
   const nameField = useRef(null);
   const photoField = useRef(null);
-  const inCategory = products.filter((item) => item.category === values.category);
-  const families = [...new Set(inCategory.map((item) => item.family).filter(Boolean))];
-  const subcategories = [...new Set(inCategory.filter((item) =>
-    item.family?.toLocaleLowerCase('fr') === values.family?.trim().toLocaleLowerCase('fr'))
-    .map((item) => item.subcategory).filter(Boolean))];
+  const selectedCategory = productCategoryLabel(values);
+  const categories = uniqueCatalogLabels([...Object.values(defaultCategories), ...products.map(productCategoryLabel)]);
+  const inCategory = products.filter((item) =>
+    catalogLabelKey(productCategoryLabel(item)) === catalogLabelKey(selectedCategory));
+  const families = uniqueCatalogLabels(inCategory.map((item) => item.family));
+  const subcategories = uniqueCatalogLabels(inCategory.filter((item) =>
+    catalogLabelKey(item.family) === catalogLabelKey(values.family)).map((item) => item.subcategory));
 
   useEffect(() => { nameField.current?.focus(); }, []);
   useEffect(() => {
@@ -254,6 +263,18 @@ function ProductForm({ product, products, onClose, onSave }) {
     setValues((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }));
   }
 
+  function chooseCategory(label) {
+    if (label === selectedCategory) return;
+    const category = label === defaultCategories.side ? 'side' : 'main';
+    const categoryLabel = label === defaultCategories[category] ? '' : label;
+    setValues((current) => ({ ...current, category, categoryLabel, family: '', subcategory: '' }));
+  }
+
+  function chooseFamily(family) {
+    if (family === values.family) return;
+    setValues((current) => ({ ...current, family, subcategory: '' }));
+  }
+
   function clearUpload() {
     setPhoto(null);
     photoField.current.value = '';
@@ -262,7 +283,7 @@ function ProductForm({ product, products, onClose, onSave }) {
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
-    const { name, description, image, portion, price, promoPrice, available, category, family, subcategory } = values;
+    const { name, description, image, portion, price, promoPrice, available, category, categoryLabel, family, subcategory } = values;
     if (promoPrice !== '' && promoPrice != null && Number(promoPrice) >= Number(price)) {
       setError('Le prix promotionnel doit être inférieur au prix habituel.');
       return;
@@ -280,6 +301,7 @@ function ProductForm({ product, products, onClose, onSave }) {
         promoPrice: promoPrice === '' || promoPrice == null ? null : Number(promoPrice),
         available,
         category,
+        categoryLabel,
         family: family?.trim(),
         subcategory: subcategory?.trim(),
         ...(encoded ? { photo: encoded } : {}),
@@ -305,26 +327,14 @@ function ProductForm({ product, products, onClose, onSave }) {
         <label>Portion
           <input name="portion" value={values.portion} onChange={change} required maxLength={100} placeholder="Ex. 1 portion, 350 g" />
         </label>
-        <label className="lg-admin-field-wide">Catégorie
-          <select name="category" value={values.category || 'main'} onChange={change}>
-            <option value="main">Plat</option>
-            <option value="side">Accompagnement</option>
-          </select>
-        </label>
-        <label>Famille
-          <input name="family" value={values.family || ''} onChange={change} list="lg-admin-families"
-            placeholder="Ex. Poissons" maxLength={60} />
-        </label>
-        <datalist id="lg-admin-families">
-          {families.map((family) => <option key={family} value={family} />)}
-        </datalist>
-        <label>Sous-catégorie
-          <input name="subcategory" value={values.subcategory || ''} onChange={change} list="lg-admin-subcategories"
-            placeholder="Ex. Maquereau" maxLength={60} aria-describedby="lg-admin-variant-help" />
-        </label>
-        <datalist id="lg-admin-subcategories">
-          {subcategories.map((subcategory) => <option key={subcategory} value={subcategory} />)}
-        </datalist>
+        <CatalogPicker label="Catégorie" value={selectedCategory} options={categories}
+          onSelect={chooseCategory} disabled={busy} fullWidth />
+        <CatalogPicker label="Famille" value={values.family || ''} options={families} emptyLabel="Sans famille"
+          onSelect={chooseFamily} disabled={busy} />
+        <CatalogPicker label="Sous-catégorie" value={values.subcategory || ''} options={subcategories}
+          emptyLabel={values.family ? 'Sans sous-catégorie' : 'Choisir une famille'} disabled={busy || !values.family}
+          describedBy="lg-admin-variant-help"
+          onSelect={(subcategory) => setValues((current) => ({ ...current, subcategory }))} />
         <p className="lg-admin-field-wide lg-admin-variant-help" id="lg-admin-variant-help">
           Pour proposer plusieurs prix, ajoutez un produit par prix dans la même famille et sous-catégorie.
         </p>
@@ -418,7 +428,7 @@ function Products({ products, onSave }) {
               <ProductImage key={product.image} src={product.image} />
               <span className="lg-admin-product-name">
                 <strong>{product.name}</strong>
-                <small>{[product.category === 'side' && 'Accompagnement', product.family, product.subcategory,
+                <small>{[product.categoryLabel || (product.category === 'side' && 'Accompagnement'), product.family, product.subcategory,
                   portionText(product.portion)].filter(Boolean).join(' · ')}</small>
               </span>
               <span className={`lg-admin-state lg-admin-state-${product.available ? 'ready' : 'cancelled'}`}>

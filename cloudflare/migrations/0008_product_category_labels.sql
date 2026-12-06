@@ -1,0 +1,1 @@
+ALTER TABLE products ADD COLUMN categoryLabel TEXT NOT NULL DEFAULT '';

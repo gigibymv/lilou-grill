@@ -7,7 +7,7 @@ import BrandMark from './BrandMark.jsx';
 import CartCount from './CartCount.jsx';
 import { CartDrawer, Tracking } from './Checkout.jsx';
 import PickupContact from './PickupContact.jsx';
-import { api, cartSummary, discount, effectivePrice, maxQuantity, money, portionText, portions } from './shared.js';
+import { api, cartSummary, catalogLabelKey, discount, effectivePrice, maxQuantity, money, portionText, portions, uniqueCatalogLabels } from './shared.js';
 import './styles.css';
 import './buttons.css';
 import './menu-canopy.css';
@@ -19,10 +19,14 @@ const menuCategories = [
   { id: 'deals', label: 'Bons plans', slug: 'bons-plans' },
   { id: 'sides', label: 'Accompagnements', slug: 'accompagnements' },
 ];
+const customCategoryPrefix = 'category:';
 
 function readMenuCategory() {
   if (window.location.pathname === '/' && window.location.hash === '#accompagnements') return 'sides';
-  const query = new URLSearchParams(window.location.search).get('vue');
+  const params = new URLSearchParams(window.location.search);
+  const category = catalogLabelKey(params.get('categorie') || '');
+  if (category) return customCategoryPrefix + category;
+  const query = params.get('vue');
   return menuCategories.find(({ slug }) => slug === query)?.id ?? 'dishes';
 }
 
@@ -258,7 +262,7 @@ function groupProducts(products, getName) {
   const groups = new Map();
   for (const product of products) {
     const name = getName(product);
-    const key = name.toLocaleLowerCase('fr');
+    const key = catalogLabelKey(name);
     if (!groups.has(key)) groups.set(key, { name, products: [] });
     groups.get(key).products.push(product);
   }
@@ -284,15 +288,21 @@ function ProductList({ products, cart, onQuantity, animatedId, grouped = false }
 
 function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, animatedId }) {
   const allProducts = catalog?.products || [];
-  const products = view === 'deals'
+  const customCategories = uniqueCatalogLabels(allProducts.map((product) => product.categoryLabel))
+    .map((label) => ({ id: customCategoryPrefix + catalogLabelKey(label), label }));
+  const custom = customCategories.find(({ id }) => id === view);
+  const activeView = (custom || menuCategories.some(({ id }) => id === view)) ? view : 'dishes';
+  const products = activeView === 'deals'
     ? allProducts.filter((product) => product.available && product.promoPrice != null)
       .sort((a, b) => (1 - b.promoPrice / b.price) - (1 - a.promoPrice / a.price)
         || a.name.localeCompare(b.name, 'fr'))
-    : allProducts.filter((product) => (product.category === 'side') === (view === 'sides'));
-  const emptyMessage = view === 'deals' ? 'Aucune promotion en cours.' :
-    view === 'sides' ? 'Aucun accompagnement au menu pour le moment.' : 'Aucun plat au menu pour le moment.';
-  const families = view !== 'deals' && products.some((product) => product.family)
-    ? groupProducts(products, (product) => product.family || (view === 'sides' ? 'Autres accompagnements' : 'Autres plats'))
+    : allProducts.filter((product) => custom
+      ? custom.id === customCategoryPrefix + catalogLabelKey(product.categoryLabel)
+      : !product.categoryLabel && (product.category === 'side') === (activeView === 'sides'));
+  const emptyMessage = activeView === 'deals' ? 'Aucune promotion en cours.' :
+    activeView === 'sides' ? 'Aucun accompagnement au menu pour le moment.' : 'Aucun produit au menu pour le moment.';
+  const families = activeView !== 'deals' && products.some((product) => product.family)
+    ? groupProducts(products, (product) => product.family || 'Autres produits')
     : [];
 
   return (
@@ -303,8 +313,8 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
         <div className="menu-head">
           <h2 id="menu-title">À la carte</h2>
           <div className="menu-filters" role="group" aria-label="Catégories du menu">
-            {menuCategories.map(({ id, label }) => (
-              <button key={id} type="button" aria-pressed={view === id} onClick={() => onSelect(id)}>{label}</button>
+            {[...menuCategories, ...customCategories].map(({ id, label }) => (
+              <button key={id} type="button" aria-pressed={activeView === id} onClick={() => onSelect(id)}>{label}</button>
             ))}
           </div>
         </div>
@@ -404,8 +414,10 @@ function App() {
 
   function selectView(next, jump = false) {
     setView(next);
-    const { slug } = menuCategories.find(({ id }) => id === next);
-    const target = slug ? `/?vue=${slug}#menu` : '/#menu';
+    const slug = menuCategories.find(({ id }) => id === next)?.slug;
+    const target = next.startsWith(customCategoryPrefix)
+      ? `/?categorie=${encodeURIComponent(next.slice(customCategoryPrefix.length))}#menu`
+      : slug ? `/?vue=${slug}#menu` : '/#menu';
     window.history.replaceState(null, '', target);
     if (jump) {
       document.querySelector('#menu')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
