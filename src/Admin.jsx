@@ -98,9 +98,9 @@ function OrderCard({ order, onUpdate }) {
   }
 
   return (
-    <article className="lg-admin-order">
+    <article className="lg-admin-order" aria-labelledby={`team-order-${order.id}`}>
       <header className="lg-admin-order-heading">
-        <h3>Commande {order.number}</h3>
+        <h3 id={`team-order-${order.id}`}>Commande {order.number}</h3>
         <span className={`lg-admin-state lg-admin-state-${awaitingPayment ? 'payment' : order.status}`}>{orderStatus(order)}</span>
         <div>
           <p>{order.name}, {' '}

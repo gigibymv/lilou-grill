@@ -190,29 +190,35 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
   align-items: stretch;
-  gap: 16px;
+  gap: clamp(14px, 2vw, 20px);
 }
 
-.lg-admin-order,
 .lg-admin-product-form {
   padding-block: 12px 16px;
   border-top: 1px solid var(--admin-border);
   overflow-wrap: anywhere;
 }
 
-.lg-admin-order-heading {
-  display: grid;
-  justify-items: start;
-  gap: 4px;
-}
-
-.lg-admin-order-heading h3 {
-  font-size: 1.04rem;
-}
-
 .lg-admin-order {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  padding: clamp(14px, 2vw, 20px);
+  border: 1px solid #c6cdbf;
+  border-radius: var(--radius-panel);
+  background: var(--admin-surface);
+  overflow-wrap: anywhere;
+}
+
+.lg-admin-order-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 5px;
+}
+
+.lg-admin-order-heading h3 {
+  font-size: 1.0625rem;
 }
 
 .lg-admin-order-phone {
@@ -265,9 +271,9 @@
 .lg-admin-order-items {
   display: grid;
   gap: 10px;
-  margin: 16px 0 12px;
-  padding: 12px 0;
-  border-block: 1px solid var(--admin-border);
+  margin: 12px 0 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--admin-border);
 }
 
 .lg-admin-order-items li,
@@ -283,7 +289,7 @@
   flex: none;
 }
 
-.lg-admin-payment-info {
+.lg-admin-order .lg-admin-payment-info {
   margin: 8px 0 0;
   color: var(--admin-muted);
   font-size: .875rem;
