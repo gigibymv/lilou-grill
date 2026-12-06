@@ -126,23 +126,25 @@ function ProductAction({ product, quantity, onQuantity, animate, option = '' }) 
   return (
     <div className="product-action">
       <Price product={product} />
-      <div className="product-quantity" data-selected={quantity > 0 || undefined} role="group"
-        aria-label={`Quantité de ${label}`}>
-        {quantity > 0 && (
-          <>
-            <button type="button" onClick={subtract} aria-label={`Retirer une portion de ${label}`}>
-              <Minus size={17} aria-hidden="true" />
-            </button>
-            <span key={quantity} className={animate ? 'cart-value-change' : undefined}>{quantity}</span>
-          </>
-        )}
-        <button className="action-button" type="button"
-          ref={addButton} onClick={(event) => onQuantity(product.id, 1, event)}
-          disabled={!product.available} aria-disabled={quantity >= maxQuantity || undefined}
-          aria-label={`Ajouter ${label} au panier`}>
-          <Plus size={20} aria-hidden="true" />
-        </button>
-      </div>
+      {(product.available || quantity > 0) && (
+        <div className="product-quantity" data-selected={quantity > 0 || undefined} role="group"
+          aria-label={`Quantité de ${label}`}>
+          {quantity > 0 && (
+            <>
+              <button className="action-button" type="button" onClick={subtract} aria-label={`Retirer une portion de ${label}`}>
+                <Minus size={18} aria-hidden="true" />
+              </button>
+              <span key={quantity} className={animate ? 'cart-value-change' : undefined}>{quantity}</span>
+            </>
+          )}
+          <button className="action-button" type="button"
+            ref={addButton} onClick={(event) => onQuantity(product.id, 1, event)}
+            disabled={!product.available} aria-disabled={quantity >= maxQuantity || undefined}
+            aria-label={`Ajouter ${label} au panier`}>
+            <Plus size={quantity > 0 ? 18 : 20} aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -213,12 +215,14 @@ function VariantGroup({ name, products, cart, onQuantity, animatedId, children }
   const commonPortion = showOptionPortion ? '' : customerPortionText(products[0].portion);
   const commonDescription = products.every((product) => product.description === products[0].description)
     ? products[0].description : '';
+  const allUnavailable = products.every((product) => !product.available);
   const sorted = [...products].sort((a, b) => effectivePrice(a) - effectivePrice(b));
   return (
     <article className="product-card">
       <h4>{name}</h4>
       {commonPortion && <p>{commonPortion}</p>}
       {commonDescription && <p>{commonDescription}</p>}
+      {allUnavailable && commonDescription !== 'Sur commande via WhatsApp' && <p>Indisponible en ligne</p>}
       <ul className="product-options">
         {sorted.map((product, index) => {
           const previous = sorted[index - 1];
@@ -226,15 +230,21 @@ function VariantGroup({ name, products, cart, onQuantity, animatedId, children }
           const portion = showOptionPortion ? customerPortionText(product.portion) : '';
           const description = commonDescription || product.description === previous?.description
             ? '' : product.description;
+          const optionUnavailable = !product.available && !allUnavailable;
           const label = [product.name, portion].filter(Boolean).join(', ');
           return (
             <li key={product.id}>
-              {(showName || portion || description || !product.available) && (
-                <div className="product-option-details">
+              {description && (
+                <div className="product-option-intro">
                   {showName && <strong>{product.name}</strong>}
+                  <p>{description}</p>
+                </div>
+              )}
+              {((showName && !description) || portion || optionUnavailable) && (
+                <div className="product-option-details">
+                  {showName && !description && <strong>{product.name}</strong>}
                   {portion && <span>{portion}</span>}
-                  {description && <span>{description}</span>}
-                  {!product.available && <span>Indisponible en ligne</span>}
+                  {optionUnavailable && <span>Indisponible en ligne</span>}
                 </div>
               )}
               <ProductAction product={product} quantity={cart[product.id] || 0} onQuantity={onQuantity}
