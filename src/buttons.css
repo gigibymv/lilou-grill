@@ -55,7 +55,7 @@
 .action-button:is(button, a):focus-visible {
   outline: none;
   border-color: var(--button-focus-stroke);
-  background: var(--button-focus-face);
+  background-color: var(--button-focus-face);
   color: var(--button-focus-ink);
   text-decoration: none;
 }
@@ -66,12 +66,12 @@
 
 @media (hover: hover) and (pointer: fine) {
   .action-button:not(:disabled, [aria-disabled="true"], :focus-visible):hover {
-    background: var(--button-hover);
+    background-color: var(--button-hover);
   }
 }
 
 .action-button:not(:disabled, [aria-disabled="true"], :focus-visible):active {
-  background: var(--button-pressed);
+  background-color: var(--button-pressed);
 }
 
 @media (prefers-reduced-motion: no-preference) {
