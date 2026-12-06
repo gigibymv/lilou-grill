@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Check, ClipboardList, Fish, ImageOff,
-  LogOut, Pencil, Plus, RefreshCw, X,
+  Check, ClipboardList, Fish, ImageOff, LayoutDashboard,
+  LogOut, Pencil, Plus, RefreshCw, UsersRound, X,
 } from 'lucide-react';
 import { api, catalogLabelKey, discount, money, orderStatus, portionText, statuses, uniqueCatalogLabels } from './shared.js';
 import CatalogPicker from './CatalogPicker.jsx';
 import { productPhoto } from './product-photo.js';
 import './admin.css';
+import { Clients, Overview, serviceSteps } from './AdminActivity.jsx';
 
 const nextStatuses = {
   received: { status: 'preparing', label: 'Préparer' },
@@ -17,6 +18,7 @@ const nextStatuses = {
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
   dateStyle: 'short',
   timeStyle: 'short',
+  timeZone: 'Africa/Douala',
 });
 
 function Login({ checking, connectionError, onCheck, onLogin }) {
@@ -168,11 +170,21 @@ function OrderCard({ order, onUpdate }) {
   );
 }
 
-function Orders({ orders, onUpdate, onConfirmPayment }) {
-  const [archive, setArchive] = useState(false);
+function orderLane(order) {
+  if (order.status !== 'received') return order.status;
+  if (!order.payment || order.payment.confirmedAt) return 'start';
+  return order.payment.reference ? 'verify' : 'awaiting';
+}
+
+function Orders({ orders, filter, onFilter, onUpdate, onConfirmPayment }) {
   const [feedback, setFeedback] = useState(null);
   const title = useRef(null);
-  const visible = orders.filter((order) => archive ? !nextStatuses[order.status] : nextStatuses[order.status]);
+  const archive = filter === 'archive';
+  const lane = serviceSteps.find(({ id }) => id === filter);
+  const visible = orders.filter((order) => {
+    if (archive) return !nextStatuses[order.status];
+    return filter === 'active' ? Boolean(nextStatuses[order.status]) : orderLane(order) === filter;
+  });
 
   useEffect(() => {
     if (feedback?.focus) title.current?.focus();
@@ -187,7 +199,7 @@ function Orders({ orders, onUpdate, onConfirmPayment }) {
       if (status === 'confirm-payment') {
         setFeedback({ text: `Paiement de la commande ${updated.number} validé.` });
       } else if (status === 'reactivate') {
-        setArchive(false);
+        onFilter('active');
         setFeedback({ text: `Commande ${updated.number} réactivée. Statut «\u00a0${statuses[updated.status]}\u00a0».`, focus: true });
       } else if (status === 'cancelled') {
         setFeedback({ text: `Commande ${updated.number} annulée.`, focus: true });
@@ -202,11 +214,11 @@ function Orders({ orders, onUpdate, onConfirmPayment }) {
   return (
     <>
       <div className="lg-admin-section-heading">
-        <h2 ref={title} tabIndex={-1}>{archive ? 'Historique' : 'Commandes actives'}</h2>
-        <div className="lg-admin-toggle" aria-label="Afficher les commandes">
-          <button type="button" aria-pressed={!archive} onClick={() => setArchive(false)}>Actives</button>
-          <button type="button" aria-pressed={archive} onClick={() => setArchive(true)}>Historique</button>
-        </div>
+        <h2 ref={title} tabIndex={-1}>{archive ? 'Historique' : lane?.label ?? 'Commandes actives'}</h2>
+      </div>
+      <div className="lg-admin-toggle lg-admin-order-filters" role="group" aria-label="Afficher les commandes">
+        {[{ id: 'active', label: 'Toutes les actives' }, ...serviceSteps, { id: 'archive', label: 'Historique' }]
+          .map(({ id, label }) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => onFilter(id)}>{label}</button>)}
       </div>
       {feedback && <p className={feedback.error ? 'lg-admin-error' : 'lg-admin-feedback'}
         role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
@@ -217,7 +229,7 @@ function Orders({ orders, onUpdate, onConfirmPayment }) {
       ) : (
         <div className="lg-admin-empty">
           <ClipboardList size={27} aria-hidden="true" />
-          <p>{archive ? 'Aucune commande terminée.' : 'Aucune commande en cours.'}</p>
+          <p>{archive ? 'Aucune commande terminée.' : filter === 'active' ? 'Aucune commande en cours.' : 'Aucune commande à cette étape.'}</p>
         </div>
       )}
     </>
@@ -454,12 +466,23 @@ function Products({ products, onSave }) {
 
 export default function Admin() {
   const [session, setSession] = useState('checking');
-  const [tab, setTab] = useState('orders');
+  const [tab, setTab] = useState('overview');
+  const [period, setPeriod] = useState('1');
+  const [orderFilter, setOrderFilter] = useState('active');
   const [records, setRecords] = useState(null);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
   const [revision, setRevision] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const expire = useCallback(() => {
+    setRecords(null);
+    setSession('signed-out');
+    setTab('overview');
+    setPeriod('1');
+    setOrderFilter('active');
+    setError('');
+  }, []);
 
   const checkSession = useCallback(async () => {
     setSession('checking');
@@ -476,7 +499,7 @@ export default function Admin() {
   useEffect(() => { checkSession(); }, [checkSession]);
 
   useEffect(() => {
-    if (session !== 'active') return;
+    if (session !== 'active' || (tab !== 'orders' && tab !== 'products')) return;
     let closed = false;
     let pending = false;
     const controller = new AbortController();
@@ -492,8 +515,7 @@ export default function Admin() {
       } catch (failure) {
         if (closed) return;
         if (failure.status === 401) {
-          setSession('signed-out');
-          setRecords(null);
+          expire();
         } else {
           setError(failure.message);
         }
@@ -509,7 +531,7 @@ export default function Admin() {
       controller.abort();
       clearInterval(timer);
     };
-  }, [session, tab, revision]);
+  }, [session, tab, revision, expire]);
 
   async function login(password) {
     await api('/api/admin/login', { method: 'POST', body: { password } });
@@ -523,8 +545,7 @@ export default function Admin() {
     setLoggingOut(true);
     try {
       await api('/api/admin/logout', { method: 'POST' });
-      setRecords(null);
-      setSession('signed-out');
+      expire();
     } catch (failure) {
       setActionError(failure.message);
     } finally {
@@ -547,8 +568,7 @@ export default function Admin() {
       return item;
     } catch (failure) {
       if (failure.status === 401) {
-        setSession('signed-out');
-        setRecords(null);
+        expire();
       }
       if (failure.status === 409) setRevision((current) => current + 1);
       throw failure;
@@ -561,7 +581,13 @@ export default function Admin() {
     setTab(target);
   }
 
+  function openOrders(filter) {
+    setOrderFilter(filter);
+    switchTab('orders');
+  }
+
   const visible = records?.tab === tab ? records.items : null;
+  const usesRecords = tab === 'orders' || tab === 'products';
 
   return (
     <main id="contenu" className="layout lg-admin">
@@ -572,29 +598,38 @@ export default function Admin() {
         <>
           <header className="lg-admin-heading">
             <h1 className="page-title">Espace équipe</h1>
-            <button className="lg-admin-secondary action-button action-button--paper" type="button" onClick={logout} disabled={loggingOut}>
-              <LogOut size={17} aria-hidden="true" /> Se déconnecter
-            </button>
+            <div className="lg-admin-heading-actions">
+              <button className="lg-admin-icon-button" type="button" aria-label="Actualiser" title="Actualiser"
+                onClick={() => setRevision((current) => current + 1)}>
+                <RefreshCw size={18} aria-hidden="true" />
+              </button>
+              <button className="lg-admin-secondary action-button action-button--paper lg-admin-logout" type="button"
+                onClick={logout} disabled={loggingOut} aria-label="Se déconnecter" title="Se déconnecter">
+                <LogOut size={17} aria-hidden="true" /> <span>Se déconnecter</span>
+              </button>
+            </div>
           </header>
           {actionError && <p className="lg-admin-error" role="alert">{actionError}</p>}
           <div className="lg-admin-navigation">
-            <nav aria-label="Tableau de bord">
-              <button type="button" aria-current={tab === 'orders' ? 'page' : undefined} onClick={() => switchTab('orders')}>
-                <ClipboardList size={18} aria-hidden="true" /> Commandes
-              </button>
-              <button type="button" aria-current={tab === 'products' ? 'page' : undefined} onClick={() => switchTab('products')}>
-                <Fish size={18} aria-hidden="true" /> Catalogue
-              </button>
+            <nav aria-label="Sections de l’espace équipe">
+              {[
+                { id: 'overview', icon: LayoutDashboard, label: 'Vue d’ensemble' },
+                { id: 'orders', icon: ClipboardList, label: 'Commandes' },
+                { id: 'clients', icon: UsersRound, label: 'Clients' },
+                { id: 'products', icon: Fish, label: 'Catalogue' },
+              ].map(({ id, icon: Icon, label }) => <button key={id} type="button"
+                aria-current={tab === id ? 'page' : undefined} onClick={() => id === 'orders' ? openOrders('active') : switchTab(id)}>
+                <Icon size={18} aria-hidden="true" /> {label}
+              </button>)}
             </nav>
-            <button className="lg-admin-icon-button" type="button" aria-label="Actualiser" title="Actualiser"
-              onClick={() => setRevision((current) => current + 1)}>
-              <RefreshCw size={18} aria-hidden="true" />
-            </button>
           </div>
+          {tab === 'overview' && <Overview period={period} onPeriod={setPeriod} revision={revision}
+            onExpired={expire} onOrders={openOrders} />}
+          {tab === 'clients' && <Clients revision={revision} onExpired={expire} />}
           {error && <p className="lg-admin-error" role="alert">{error}</p>}
-          {!visible && !error && <p role="status">Chargement…</p>}
+          {usesRecords && !visible && !error && <p role="status">Chargement…</p>}
           {visible && (tab === 'orders' ? (
-            <Orders orders={visible}
+            <Orders orders={visible} filter={orderFilter} onFilter={setOrderFilter}
               onUpdate={(id, change) => update(`/api/admin/orders/${id}`, 'PATCH', change, 'order')}
               onConfirmPayment={(id, reference) => update(`/api/admin/orders/${id}/payment`, 'PUT', { reference }, 'order')} />
           ) : (

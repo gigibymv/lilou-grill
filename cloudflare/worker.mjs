@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { staffActivity } from '../staff-activity.mjs'
 import {
   ApiError, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder,
   formatTrackingOrder, maxProductBodyBytes, orangeMoneyRecipient, productChanges, readPaymentReference,
@@ -173,6 +174,14 @@ async function handleApi(request, env, url) {
     const authenticated = await staffSession(database, request, env)
     if (method === 'GET' && pathname === '/api/admin/session') return json(200, { authenticated })
     if (!authenticated) throw new ApiError(401, 'Connectez-vous pour accéder au tableau de bord.')
+    const statement = (sql, ...values) => database.prepare(sql).bind(...values)
+    const activity = await staffActivity({
+      query: async (sql, ...values) => (await statement(sql, ...values).all()).results,
+      batch: async (statements) => (await database.batch(statements.map(([sql, ...values]) => statement(sql, ...values))))
+        .map(({ results }) => results),
+    }, url, method, () => readJson(request))
+    if (activity) return json(activity.status, activity.body)
+
     if (method === 'GET' && pathname === '/api/admin/orders') {
       const { results } = await database.prepare(`SELECT * FROM orders
         ORDER BY (status IN ('collected', 'cancelled')), id DESC`).all()

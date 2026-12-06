@@ -54,15 +54,24 @@ function readCart() {
   }
 }
 
-function Brand({ reducedMotion }) {
+function Brand({ reducedMotion, team }) {
   return (
     <a className="brand" href="/" aria-label="Lilou Grill, accueil">
-      <BrandMark reducedMotion={reducedMotion} />
+      {team ? <img className="brand-mark brand-logo" src="/images/lilou-grill-logo.svg" alt="" width={657} height={289} /> : (
+        <BrandMark reducedMotion={reducedMotion} />
+      )}
     </a>
   );
 }
 
-function Header({ count, onCart, cartButton, onSelect, shopping, account, reducedMotion }) {
+function Header({ count, onCart, cartButton, onSelect, shopping, account, reducedMotion, team }) {
+  if (team) {
+    return (
+      <header className="site-header">
+        <div className="layout header-inner team-header-inner"><Brand team /></div>
+      </header>
+    );
+  }
   return (
     <header className="site-header">
       <div className="layout header-inner">
@@ -404,11 +413,11 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
   );
 }
 
-function Footer({ address, reducedMotion }) {
+function Footer({ address, reducedMotion, team }) {
   return (
     <footer className="site-footer">
       <div className="layout footer-inner">
-        <Brand reducedMotion={reducedMotion} />
+        <Brand reducedMotion={reducedMotion} team={team} />
         <div className="footer-location">
           <h2>Retrait et contact</h2>
           <p>{address || 'Chez Lilou Grill'}</p>
@@ -536,14 +545,14 @@ function App() {
     <>
       <a className="skip-link" href="#contenu">Aller au contenu</a>
       <Header count={count} onCart={openCart} cartButton={cartButton}
-        onSelect={selectView} shopping={shopping} account={account} reducedMotion={reducedMotion} />
+        onSelect={selectView} shopping={shopping} account={account} reducedMotion={reducedMotion} team={team} />
       {team ? <Admin /> : account ? <Customer /> : token ? (
         <Tracking token={token} address={catalog?.address} reducedMotion={reducedMotion} />
       ) : (
         <Shop catalog={catalog} loadError={loadError} reload={reload} view={view} onSelect={selectView}
           cart={cart} onQuantity={changeQuantity} animatedId={animatedId} />
       )}
-      <Footer address={catalog?.address} reducedMotion={reducedMotion} />
+      <Footer address={catalog?.address} reducedMotion={reducedMotion} team={team} />
       {shopping && catalog && count > 0 && (
         <CartShortcut buttonRef={cartShortcut} count={count} hasUnavailable={summary.hasUnavailable}
           onOpen={openCart} reducedMotion={reducedMotion} />

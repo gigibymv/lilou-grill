@@ -105,6 +105,8 @@ img { display: block; max-width: 100%; }
   border-bottom: 1px solid var(--page-line);
 }
 
+.team-header-inner { display: flex; }
+
 .brand {
   --brand-ink: #000;
   display: inline-flex;

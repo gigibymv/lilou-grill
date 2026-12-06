@@ -3,6 +3,7 @@ import { createReadStream, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, extname, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { staffActivity } from './staff-activity.mjs'
 import { fileURLToPath } from 'node:url'
 import { demoProducts, demoSides, legacyDemoProductsSnapshot } from './seed.mjs'
 import {
@@ -179,13 +180,27 @@ function openDatabase(filename, demo) {
       ON orders (paymentReference) WHERE paymentConfirmedAt IS NOT NULL
     `)
     database.exec('CREATE INDEX IF NOT EXISTS order_customer_history ON orders (customerId, id DESC)')
+    database.exec(`
+      CREATE INDEX IF NOT EXISTS orders_created_at ON orders (createdAt);
+
+      CREATE TABLE IF NOT EXISTS customer_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        customerId INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+        requestId TEXT NOT NULL,
+        text TEXT NOT NULL,
+        createdAt TEXT NOT NULL,
+        UNIQUE (customerId, requestId)
+      );
+
+      CREATE INDEX IF NOT EXISTS customer_note_history ON customer_notes (customerId, id DESC);
+    `)
     if (demo) seedDemoCatalog(database)
   })
   return database
 }
 
-function transaction(database, action) {
-  database.exec('BEGIN IMMEDIATE')
+function transaction(database, action, mode = 'IMMEDIATE') {
+  database.exec(`BEGIN ${mode}`)
   try {
     const result = action()
     database.exec('COMMIT')
@@ -506,7 +521,8 @@ export function createApp({
     response.setHeader('Referrer-Policy', 'no-referrer')
     response.setHeader('X-Frame-Options', 'SAMEORIGIN')
     try {
-      const { pathname } = new URL(request.url, 'http://localhost')
+      const url = new URL(request.url, 'http://localhost')
+      const { pathname } = url
       const { method } = request
       if (!pathname.startsWith('/api/')) {
         if (!serveFile(response, method, pathname, resolve(dist))) throw new ApiError(404, 'Page introuvable.')
@@ -622,6 +638,13 @@ export function createApp({
           return send(response, 200, { authenticated: authenticated(request) })
         }
         if (!authenticated(request)) throw new ApiError(401, 'Connectez-vous pour accéder au tableau de bord.')
+
+        const query = (sql, ...values) => database.prepare(sql).all(...values)
+        const activity = await staffActivity({
+          query,
+          batch: (statements) => transaction(database, () => statements.map(([sql, ...values]) => query(sql, ...values)), 'DEFERRED'),
+        }, url, method, () => readJson(request))
+        if (activity) return send(response, activity.status, activity.body)
 
         if (method === 'GET' && pathname === '/api/admin/orders') {
           const rows = database.prepare(`
