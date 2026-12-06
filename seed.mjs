@@ -170,14 +170,12 @@ const demoMeats = [
 }))
 
 const demoDrinks = [
-  { id: '33-export', name: '33 Export', family: 'Bières' },
-  { id: 'petite-guinness', name: 'Petite Guinness', family: 'Bières' },
-  { id: 'isenbeck', name: 'Isenbeck', family: 'Bières' },
-  { id: 'grande-guinness', name: 'Grande Guinness', family: 'Bières' },
-  { id: 'jus-top', name: 'Jus TOP', family: 'Sans alcool' },
-  { id: 'djino', name: 'Djino', family: 'Sans alcool' },
+  { id: '8c79e79c-2487-4c08-9633-629c1b0ae892', name: 'Bière', price: 1000 },
+  { id: '61acdc24-2828-448a-b038-1b87c659d3dd', name: 'Jus Brasseries', price: 600 },
+  { id: 'autres-jus-et-malta', name: 'Autres jus et Malta', price: 800 },
+  { id: 'dc1e421c-198f-4c91-b38e-44a7679ba1f7', name: 'Eau', price: 500 },
 ].map((product) => ({
-  ...product, portion: '1 bouteille', description: '', image: '', price: 1000, promoPrice: null,
+  ...product, portion: '1 bouteille', description: '', image: '', promoPrice: null,
   available: true, category: 'main', categoryLabel: 'Boissons',
 }))
 
