@@ -132,7 +132,7 @@ function ProductAction({ product, quantity, onQuantity, animate, option = '' }) 
           {quantity > 0 && (
             <>
               <button className="action-button" type="button" onClick={subtract} aria-label={`Retirer une portion de ${label}`}>
-                <Minus size={18} aria-hidden="true" />
+                <Minus size={16} aria-hidden="true" />
               </button>
               <span key={quantity} className={animate ? 'cart-value-change' : undefined}>{quantity}</span>
             </>
@@ -141,7 +141,7 @@ function ProductAction({ product, quantity, onQuantity, animate, option = '' }) 
             ref={addButton} onClick={(event) => onQuantity(product.id, 1, event)}
             disabled={!product.available} aria-disabled={quantity >= maxQuantity || undefined}
             aria-label={`Ajouter ${label} au panier`}>
-            <Plus size={quantity > 0 ? 18 : 20} aria-hidden="true" />
+            <Plus size={16} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -302,7 +302,7 @@ function SideSuggestions({ products, cart, onQuantity, animatedId, onClose }) {
       <div className="menu-side-suggestions-heading">
         <h5 id="menu-side-suggestions-title">Ajouter un accompagnement</h5>
         <button type="button" className="menu-side-dismiss" onClick={onClose} aria-label="Fermer les suggestions">
-          <X size={18} aria-hidden="true" />
+          <X size={16} aria-hidden="true" />
         </button>
       </div>
       <ul className="product-options">
