@@ -204,7 +204,7 @@ function Showcase({ onSelect, address }) {
             <details className="hero-pickup">
               <summary>
                 <MapPin size={14} aria-hidden="true" />
-                <span>Retrait à Damas, Yaoundé</span>
+                <span>Retrait sur place</span>
                 <ChevronDown className="hero-pickup-chevron" size={14} aria-hidden="true" />
               </summary>
               <p>{address}</p>
