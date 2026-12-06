@@ -114,12 +114,15 @@ function ProductImage({ product, eager = false }) {
 }
 
 function Price({ product }) {
-  const deal = product.available && product.promoPrice != null;
   return (
     <div className="price-line">
       <strong>{money(effectivePrice(product))}</strong>
-      {product.promoPrice != null && <del>{money(product.price)}</del>}
-      {deal && <span className="deal-note">{discount(product)}</span>}
+      {product.promoPrice != null && (
+        <div className="price-promotion">
+          <del>{money(product.price)}</del>
+          {product.available && <span className="deal-note">{discount(product)}</span>}
+        </div>
+      )}
     </div>
   );
 }
@@ -266,7 +269,8 @@ function Footer({ address, reducedMotion }) {
       <div className="layout footer-inner">
         <Brand reducedMotion={reducedMotion} />
         <div className="footer-location">
-          <div>{address || 'Retrait chez Lilou Grill'}</div>
+          <h2>Retrait et contact</h2>
+          <p>{address || 'Chez Lilou Grill'}</p>
           <PickupContact />
         </div>
         <a className="footer-team" href="/equipe">Espace équipe</a>

@@ -3,7 +3,7 @@
   --canopy-muted: #505443;
   --canopy-line: #c9bc99;
   --canopy-focus: #e3d5ac;
-  margin-block-end: 56px;
+  margin-block-end: clamp(26px, 4vw, 54px);
   padding: clamp(18px, 3.5vw, 44px);
   border-radius: clamp(16px, 2vw, 24px);
   background: #f8e8bd;
@@ -18,8 +18,8 @@
 
 .menu-head h2 {
   margin: 0 0 6px;
-  font: 655 clamp(1.85rem, 3.4vw, 2.8rem)/1.08 var(--display);
-  letter-spacing: -.036em;
+  font: 650 clamp(1.625rem, 2.75vw, 2.45rem)/1.12 var(--display);
+  letter-spacing: -.032em;
 }
 
 .menu-filters { display: flex; flex-wrap: wrap; column-gap: clamp(10px, 2.8vw, 28px); }
@@ -68,8 +68,8 @@
 
 .product-body h3 {
   margin: 0;
-  font: 620 clamp(1.06rem, 1.55vw, 1.35rem)/1.22 var(--display);
-  letter-spacing: -.024em;
+  font: 630 clamp(1.02rem, 1.32vw, 1.24rem)/1.28 var(--display);
+  letter-spacing: -.017em;
   overflow-wrap: anywhere;
 }
 
@@ -89,21 +89,29 @@
 }
 
 .price-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 3px 6px;
+  display: grid;
+  gap: 3px;
   font-variant-numeric: tabular-nums;
 }
 
-.price-line strong { white-space: nowrap; }
-.price-line del { color: var(--canopy-muted); }
-
-.price-line :is(del, .deal-note) {
-  font-size: .76rem;
-  white-space: nowrap;
+.price-line strong {
+  font-size: clamp(.94rem, 1.15vw, 1.05rem);
+  font-weight: 560;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
 }
 
+.price-promotion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+  font-size: .78rem;
+  line-height: 1.35;
+}
+
+.price-promotion del { color: var(--canopy-muted); }
+.price-promotion :is(del, .deal-note) { white-space: nowrap; }
 .deal-note { color: #85391f; font-weight: 600; }
 
 .menu-canopy .action-button {
@@ -187,7 +195,6 @@
 
   .product-photo { grid-row: span 2; align-self: start; aspect-ratio: 1; }
   .product-body { padding: 0; }
-  .price-line strong { font-size: .9rem; }
 }
 
 @media (max-width: 365px) {
