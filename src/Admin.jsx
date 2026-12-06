@@ -452,7 +452,6 @@ function Products({ products, onSave }) {
               <ul className="lg-admin-products">
                 {group.products.map((product) => (
                   <li key={product.id} className="lg-admin-product">
-                    <ProductImage key={product.image} src={product.image} />
                     <span className="lg-admin-product-name">
                       <strong>{product.name}</strong>
                       <small>{[product.categoryLabel || (product.category === 'side' && 'Accompagnement'), product.family, product.subcategory,
