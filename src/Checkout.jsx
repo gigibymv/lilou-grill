@@ -57,7 +57,7 @@ async function checkoutAttempt(payload, previous) {
   return { requestId, serialized, fingerprint };
 }
 
-function PickupDetails({ address }) {
+function PickupDetails({ address, orangeMoney, confirmed }) {
   return (
     <div className="pickup-details">
       <div>
@@ -71,7 +71,8 @@ function PickupDetails({ address }) {
       <div>
         <Wallet size={19} aria-hidden="true" />
         <span>
-          <strong>Paiement au comptoir</strong>
+          <strong>{orangeMoney ? 'Paiement Orange Money' : 'Paiement au comptoir'}</strong>
+          {orangeMoney && <span>{confirmed ? 'Paiement validé.' : 'La préparation commence après validation du paiement.'}</span>}
         </span>
       </div>
     </div>
@@ -79,7 +80,7 @@ function PickupDetails({ address }) {
 }
 
 export function CartDrawer({ open, onClose, cart, setCart, products, summary, onQuantity, announcement,
-  opener, fallbackFocus, onCatalogChange, onOrdered, address }) {
+  opener, fallbackFocus, onCatalogChange, onOrdered, address, orangeMoney }) {
   const dialog = useRef(null);
   const closeButton = useRef(null);
   const passwordField = useRef(null);
@@ -289,7 +290,7 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
 
           {count > 0 && (
             <form className="cart-form" id="cart-order-form" onSubmit={submit}>
-              <PickupDetails address={address} />
+              <PickupDetails address={address} orangeMoney={orangeMoney} />
               <label htmlFor="pickup-name">Nom et prénom</label>
               <input id="pickup-name" name="name" autoComplete="name" maxLength={100} required
                 value={name} disabled={busy} onChange={(event) => setName(event.target.value)} />
@@ -341,7 +342,7 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
                 <div className="cart-total"><span>Total</span><strong>{money(total)}</strong></div>
                 <button className="checkout-confirm action-button" type="submit" form="cart-order-form"
                   disabled={busy || !name.trim() || !phone.trim() || (loginRequired && !password) || hasUnavailable}>
-                  {busy ? 'Envoi en cours…' : loginRequired ? 'Se connecter et confirmer' : 'Confirmer la commande'}
+                  {busy ? 'Envoi en cours…' : loginRequired ? 'Se connecter et confirmer' : orangeMoney ? 'Continuer vers le paiement' : 'Confirmer la commande'}
                   {busy ? <LoaderCircle className="checkout-spinner" size={18} aria-hidden="true" /> :
                     <ArrowRight size={18} aria-hidden="true" />}
                 </button>
@@ -351,6 +352,78 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
         )}
       </div>
     </dialog>
+  );
+}
+
+function OrangeMoneyPayment({ order, onReported }) {
+  const { number, reference } = order.payment;
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(reference ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [copyMessage, setCopyMessage] = useState('');
+
+  async function copyNumber() {
+    try {
+      await navigator.clipboard.writeText(number.replaceAll(' ', '').replace('+237', ''));
+      setCopyMessage('Numéro copié.');
+    } catch {
+      setCopyMessage('Sélectionnez le numéro affiché pour le copier.');
+    }
+  }
+
+  async function report(event) {
+    event.preventDefault();
+    if (busy || !value.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api(`/api/orders/${order.token}/payment`, {
+        method: 'PUT', body: { reference: value.trim() },
+      });
+      onReported(result.order);
+      setEditing(false);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="tracking-card orange-money-payment" aria-labelledby="orange-money-title">
+      <h2 id="orange-money-title">Paiement Orange Money</h2>
+      {reference ? (
+        <p>Référence transmise. Lilou Grill vérifie votre paiement avant de lancer la préparation.</p>
+      ) : (
+        <>
+          <p>Envoyez <strong>{money(order.total)}</strong> à ce numéro depuis Orange Money.</p>
+          <div className="orange-money-number">
+            <strong>{number}</strong>
+            <button className="action-button action-button--gold" type="button" onClick={copyNumber}>
+              <Clipboard size={17} aria-hidden="true" /> Copier le numéro
+            </button>
+          </div>
+          <span className={copyMessage ? 'orange-money-copy' : 'sr-only'} role="status">{copyMessage}</span>
+        </>
+      )}
+      {reference && !editing ? (
+        <button className="action-button action-button--paper" type="button" onClick={() => { setValue(reference); setEditing(true); }}>
+          Corriger la référence
+        </button>
+      ) : (
+        <form className="orange-money-reference" onSubmit={report}>
+          <label htmlFor="orange-money-reference">Référence de transaction</label>
+          <input id="orange-money-reference" value={value} onChange={(event) => setValue(event.target.value)}
+            maxLength={80} autoComplete="off" required disabled={busy} aria-describedby="orange-money-reference-help" />
+          <p id="orange-money-reference-help">Elle figure dans votre SMS de confirmation Orange Money.</p>
+          {error && <p className="checkout-notice" role="alert">{error}</p>}
+          <button className="action-button" type="submit" disabled={busy || !value.trim()}>
+            {busy ? 'Envoi en cours…' : 'Envoyer la référence'}
+          </button>
+        </form>
+      )}
+    </section>
   );
 }
 
@@ -417,7 +490,13 @@ export function Tracking({ token, address }) {
     }
   }
 
-  const currentStep = order ? progress.indexOf(order.status) : -1;
+  const awaitingPayment = order?.status === 'received' && order.payment && !order.payment.confirmedAt;
+  const currentStep = order && !awaitingPayment ? progress.indexOf(order.status) : -1;
+
+  function paymentReported(updatedOrder) {
+    setOrder(updatedOrder);
+    setReload((current) => current + 1);
+  }
 
   return (
     <main id="contenu" className="layout tracking-page">
@@ -434,8 +513,12 @@ export function Tracking({ token, address }) {
         <>
           <header className="tracking-heading">
             <h1 className="page-title">Commande {order.number}</h1>
-            <p aria-live="polite">{trackingMessages[order.status]}</p>
+            <p aria-live="polite">{awaitingPayment
+              ? 'Nous lançons la préparation après validation du paiement.'
+              : trackingMessages[order.status]}</p>
           </header>
+
+          {awaitingPayment && <OrangeMoneyPayment key={order.token} order={order} onReported={paymentReported} />}
 
           <div className="tracking-columns">
             <section className="tracking-card" aria-labelledby="tracking-status-title">
@@ -464,7 +547,8 @@ export function Tracking({ token, address }) {
                   ))}
                 </ol>
               )}
-              {order.status !== 'cancelled' && <PickupDetails address={order.address || address} />}
+              {order.status !== 'cancelled' && !awaitingPayment && <PickupDetails address={order.address || address}
+                orangeMoney={Boolean(order.payment)} confirmed={Boolean(order.payment?.confirmedAt)} />}
             </section>
 
             <section className="tracking-card" aria-labelledby="tracking-summary-title">

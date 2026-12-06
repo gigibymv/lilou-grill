@@ -85,6 +85,24 @@ assert.equal((await get('/api/customer/orders', reconnected.cookie)).data.orders
 
 const staff = await request('POST', '/api/admin/login', { password: staffPassword })
 assert.equal(staff.status, 200, JSON.stringify(staff.data))
+if (catalog.data.orangeMoney) {
+  const reference = `MP-${randomUUID()}`.toUpperCase()
+  const staffOrder = `/api/admin/orders/${order.id}`
+  const trackingPayment = `/api/orders/${order.token}/payment`
+  assert.ok(order.payment.number)
+  assert.equal(order.payment.confirmedAt, null)
+  assert.equal((await request('PATCH', staffOrder, { status: 'preparing' }, staff.cookie)).status, 409)
+  assert.equal((await request('PUT', `${staffOrder}/payment`, { reference })).status, 401)
+  assert.equal((await request('PUT', trackingPayment, { reference: 'INVALID !' })).status, 400)
+  assert.equal((await request('PUT', trackingPayment, { reference })).data.order.payment.reference, reference)
+  assert.equal((await request('PUT', `${staffOrder}/payment`, { reference: 'OTHER' }, staff.cookie)).status, 409)
+  assert.equal((await request('PATCH', staffOrder, { status: 'preparing' }, staff.cookie)).status, 409)
+  const confirmation = await request('PUT', `${staffOrder}/payment`, { reference }, staff.cookie)
+  assert.equal(confirmation.status, 200, JSON.stringify(confirmation.data))
+  assert.ok(confirmation.data.order.payment.confirmedAt)
+  assert.equal((await request('PUT', `/api/orders/${customerOrder.data.order.token}/payment`, { reference })).status, 200)
+  assert.equal((await request('PUT', `/api/admin/orders/${customerOrder.data.order.id}/payment`, { reference }, staff.cookie)).status, 409)
+}
 for (const status of ['preparing', 'ready', 'collected']) {
   const update = await request('PATCH', '/api/admin/orders/' + order.id, { status }, staff.cookie)
   assert.equal(update.status, 200, JSON.stringify(update.data))
@@ -121,4 +139,11 @@ const publicAuto = await get('/api/orders/' + autoOrder.token)
 assert.equal(publicAuto.data.order.phone, undefined)
 assert.equal(publicAuto.data.order.name, undefined)
 assert.equal((await get('/api/admin/orders', staff.cookie)).data.orders.find(({ id }) => id === autoOrder.id).phone, autoPhone)
+if (catalog.data.orangeMoney) {
+  const report = await request('PUT', `/api/orders/${autoOrder.token}/payment`, { reference: 'MP-LOCAL' })
+  assert.equal(report.status, 200)
+  assert.equal(report.data.order.phone, undefined)
+  assert.equal(report.data.order.name, undefined)
+  assert.equal(report.data.order.inAccount, true)
+}
 console.log('Workers + D1 + Durable Object : routes, sessions, catalogue, commandes concurrentes, historique privé et suivi validés.')

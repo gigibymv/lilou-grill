@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { ApiError, checkoutAccountExists, formatOrder, formatStaffOrder, orderInput, transitions } from '../api-shared.mjs'
+import { ApiError, checkoutAccountExists, formatOrder, formatStaffOrder, formatTrackingOrder, orderInput, transitions } from '../api-shared.mjs'
 
-export async function createOrder(database, body, address, customer, listProducts, checkout = {}) {
+export async function createOrder(database, body, address, customer, listProducts, checkout = {}, orangeMoneyNumber = null) {
   const { name, requestId, lines } = orderInput({ ...body, name: body.name ?? customer?.name })
   const customerId = customer?.id ?? null
   const { phone = null, sessionHash, expires } = checkout
@@ -23,11 +23,11 @@ export async function createOrder(database, body, address, customer, listProduct
       FROM requested JOIN products USING (id)
       WHERE products.available = 1 AND COALESCE(products.promoPrice, products.price) = requested.price
     )
-    INSERT INTO orders (name, token, requestId, requestHash, status, total, items, createdAt, customerId, phone)
+    INSERT INTO orders (name, token, requestId, requestHash, status, total, items, createdAt, customerId, phone, orangeMoneyNumber)
     SELECT ?, ?, ?, ?, 'received', SUM(quantity * price),
       json_group_array(json_object('id', id, 'name', name, 'portion', portion,
         'quantity', quantity, 'price', price) ORDER BY position),
-      ?, ?, ?
+      ?, ?, ?, ?
     FROM confirmed
     WHERE ? IS NULL OR (
       NOT EXISTS (SELECT 1 FROM customers WHERE identifier = ?) AND
@@ -35,7 +35,7 @@ export async function createOrder(database, body, address, customer, listProduct
     )
     HAVING COUNT(*) = ?
     ON CONFLICT(requestId) DO NOTHING RETURNING *
-  `).bind(JSON.stringify(lines), name, token, requestId, hash, now, customerId, phone,
+  `).bind(JSON.stringify(lines), name, token, requestId, hash, now, customerId, phone, orangeMoneyNumber,
     sessionHash ?? null, phone, sessionHash ?? null, Date.now(), lines.length)
   let order
   if (sessionHash) {
@@ -96,12 +96,44 @@ export async function updateOrder(database, id, status, address) {
   const allowedFrom = Object.keys(transitions).filter((current) => transitions[current].includes(status))
   if (allowedFrom.length) {
     const slots = allowedFrom.map(() => '?').join(', ')
-    const updated = await database.prepare(`UPDATE orders SET status = ? WHERE id = ? AND status IN (${slots}) RETURNING *`)
-      .bind(status, id, ...allowedFrom).first()
+    const updated = await database.prepare(`UPDATE orders SET status = ?
+      WHERE id = ? AND status IN (${slots})
+        AND (? = 'cancelled' OR orangeMoneyNumber IS NULL OR paymentConfirmedAt IS NOT NULL)
+      RETURNING *`).bind(status, id, ...allowedFrom, status).first()
     if (updated) return formatStaffOrder(updated, address)
   }
   const order = await database.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first()
   if (!order) throw new ApiError(404, 'Commande introuvable.')
   if (order.status === status) return formatStaffOrder(order, address)
+  if (status !== 'cancelled' && order.orangeMoneyNumber && !order.paymentConfirmedAt) {
+    throw new ApiError(409, 'Validez le paiement Orange Money avant de lancer la préparation.')
+  }
   throw new ApiError(409, 'Ce changement d’état est indisponible. Actualisez les commandes.')
+}
+
+export async function reportPayment(database, token, reference, address) {
+  const order = await database.prepare(`UPDATE orders SET paymentReference = ?
+    WHERE token = ? AND orangeMoneyNumber IS NOT NULL AND status = 'received' AND paymentConfirmedAt IS NULL
+    RETURNING *`).bind(reference, token).first()
+  if (order) return formatTrackingOrder(order, address)
+  const existing = await database.prepare('SELECT 1 FROM orders WHERE token = ?').bind(token).first()
+  if (!existing) throw new ApiError(404, 'Commande introuvable.')
+  throw new ApiError(409, 'Cette commande ne peut plus recevoir de référence de paiement.')
+}
+
+export async function confirmPayment(database, id, reference, address) {
+  const order = await database.prepare(`UPDATE orders SET paymentConfirmedAt = ?
+    WHERE id = ? AND orangeMoneyNumber IS NOT NULL AND status = 'received'
+      AND paymentReference = ? AND paymentConfirmedAt IS NULL
+      AND NOT EXISTS (SELECT 1 FROM orders WHERE paymentReference = ? AND paymentConfirmedAt IS NOT NULL)
+    RETURNING *`).bind(new Date().toISOString(), id, reference, reference).first()
+  if (order) return formatStaffOrder(order, address)
+
+  const existing = await database.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first()
+  if (!existing) throw new ApiError(404, 'Commande introuvable.')
+  if (!existing.orangeMoneyNumber || existing.status === 'cancelled' || existing.paymentReference !== reference) {
+    throw new ApiError(409, 'La référence de paiement n’est plus disponible. Actualisez la commande.')
+  }
+  if (existing.paymentConfirmedAt) return formatStaffOrder(existing, address)
+  throw new ApiError(409, 'Ce transfert a déjà été validé pour une autre commande.')
 }

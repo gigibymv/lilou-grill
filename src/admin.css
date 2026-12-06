@@ -235,7 +235,8 @@
   white-space: nowrap;
 }
 
-.lg-admin-state-preparing {
+.lg-admin-state-preparing,
+.lg-admin-state-payment {
   color: #734717;
 }
 
@@ -272,6 +273,13 @@
 .lg-admin-order-items li > span:last-child,
 .lg-admin-order-total strong {
   flex: none;
+}
+
+.lg-admin-payment-info {
+  margin: 8px 0 0;
+  color: var(--admin-muted);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
 }
 
 .lg-admin-order-items small,

@@ -263,14 +263,16 @@ html:has(.cart-drawer[open]) {
   overflow-wrap: anywhere;
 }
 
-.cart-form label {
+.cart-form label,
+.orange-money-reference label {
   margin-top: 19px;
   margin-bottom: 7px;
   font-size: .9rem;
   font-weight: 700;
 }
 
-.cart-form input {
+.cart-form input,
+.orange-money-reference input {
   min-width: 0;
   min-height: 48px;
   border: 1px solid #829485;
@@ -279,6 +281,45 @@ html:has(.cart-drawer[open]) {
   color: var(--checkout-ink);
   padding: 12px;
   font: inherit;
+}
+
+.orange-money-payment {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 610px);
+  margin-bottom: 16px;
+}
+
+.orange-money-payment p,
+.orange-money-copy {
+  margin: 0;
+  color: var(--checkout-muted);
+  line-height: 1.5;
+}
+
+.orange-money-number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.orange-money-reference {
+  display: grid;
+  gap: 8px;
+}
+
+.orange-money-reference label {
+  margin: 4px 0 0;
+}
+
+.orange-money-reference p,
+.orange-money-copy {
+  font-size: .85rem;
+}
+
+.orange-money-payment button {
+  justify-self: start;
 }
 
 .cart-account-note {

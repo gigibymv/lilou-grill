@@ -16,6 +16,11 @@ export const statuses = {
   cancelled: 'Annulée',
 };
 
+export function orderStatus(order) {
+  if (order.status === 'received' && order.payment && !order.payment.confirmedAt) return 'En attente de paiement';
+  return statuses[order.status];
+}
+
 export function effectivePrice(product) {
   return product.promoPrice ?? product.price;
 }

@@ -1,6 +1,6 @@
 # Lilou Grill
 
-Commandez du maquereau, de la carpe, des saucisses ou des brochettes. Suivez la préparation en ligne, puis retirez et payez votre commande au comptoir.
+Commandez du maquereau, de la carpe, des saucisses ou des brochettes. Suivez la préparation en ligne, puis retirez votre commande au comptoir.
 
 ## Lancer la démo
 
@@ -23,6 +23,8 @@ Pour modifier l’interface avec rechargement automatique, laissez le serveur to
 
 Définissez `DEMO=false`, `ADMIN_PASSWORD` (12 caractères minimum) et `PICKUP_ADDRESS`. Sous HTTPS, activez `SECURE_COOKIE=true`. Le serveur écoute par défaut sur `0.0.0.0:3000`. Réglez `HOST` ou `PORT` si nécessaire.
 
+Pour demander le paiement Orange Money avant la préparation, définissez `ORANGE_MONEY_NUMBER` avec le numéro qui reçoit les transferts, au format `+237` suivi de neuf chiffres. Le client copie le numéro dans le suivi de sa commande et transmet la référence du transfert. Dans `/equipe`, vérifiez la référence et le montant dans Orange Money avant de cliquer sur **Valider le paiement**. Sans cette variable, les nouvelles commandes sont payables au comptoir.
+
 Le catalogue, les commandes et les comptes sont enregistrés dans SQLite. Choisissez un `DB_PATH` distinct de celui de la démo sur un volume persistant et sauvegardé. Le chemin par défaut est `data/lilou.sqlite`.
 
 Une nouvelle base en mode réel démarre avec un menu vide. Dans l’espace équipe, ajoutez des plats ou des accompagnements, leurs portions et leurs prix en F CFA. Vous pouvez choisir une photo depuis votre appareil ou renseigner le lien direct d’une image. L’application compresse les photos choisies sur l’appareil et les enregistre avec le produit dans SQLite ou D1.
@@ -44,4 +46,4 @@ npm run cloudflare:dev
 
 Pour vérifier une base de démonstration locale, lancez `npm run cloudflare:smoke` avec `LILOU_WORKER_URL=http://localhost:8787` et `LILOU_LOCAL_ADMIN_PASSWORD` réglé sur le mot de passe de test. Le script crée des commandes et des comptes de test.
 
-Pour le déploiement, associez `DB` à une base D1 de votre compte et appliquez la migration avec `npx wrangler d1 migrations apply DB --remote`. En mode démo, importez le menu d’exemple avec `npx wrangler d1 execute DB --remote --file /tmp/lilou-demo.sql`. Configurez `ADMIN_PASSWORD` comme secret Cloudflare et renseignez `PICKUP_ADDRESS` avant de passer `DEMO` à `false`. Une nouvelle base D1 démarre sans commandes ni comptes.
+Pour le déploiement, associez `DB` à une base D1 de votre compte et appliquez les migrations avec `npx wrangler d1 migrations apply DB --remote`. En mode démo, importez le menu d’exemple avec `npx wrangler d1 execute DB --remote --file /tmp/lilou-demo.sql`. Configurez `ADMIN_PASSWORD` comme secret Cloudflare et renseignez `PICKUP_ADDRESS` avant de passer `DEMO` à `false`. Activez `ORANGE_MONEY_NUMBER` avec le numéro réel lorsque le catalogue est prêt à recevoir de vraies commandes. Une nouvelle base D1 démarre sans commandes ni comptes.

@@ -1,10 +1,10 @@
 import { Buffer } from 'node:buffer'
 import {
   ApiError, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder,
-  formatTrackingOrder, maxProductBodyBytes, productChanges,
+  formatTrackingOrder, maxProductBodyBytes, orangeMoneyRecipient, productChanges, readPaymentReference,
   productFields, productPhotoHeaders, productPhotoRoute, productValues,
 } from '../api-shared.mjs'
-import { createOrder, claimOrder, updateOrder } from './orders.mjs'
+import { createOrder, claimOrder, confirmPayment, reportPayment, updateOrder } from './orders.mjs'
 import {
   checkoutCookie, checkoutSession, customerAuth, customerLogout, customerSession,
   setCustomerPassword, staffLogin, staffLogout, staffSession,
@@ -92,6 +92,7 @@ async function handleApi(request, env, url) {
   const { method } = request
   const address = env.PICKUP_ADDRESS?.trim() || ''
   const demo = env.DEMO !== 'false'
+  const recipient = orangeMoneyRecipient(env.ORANGE_MONEY_NUMBER)
   if (method !== 'GET' && method !== 'HEAD') {
     const requestOrigin = request.headers.get('Origin')
     if (request.headers.get('Sec-Fetch-Site') === 'cross-site' || (requestOrigin && requestOrigin !== origin)) {
@@ -99,7 +100,7 @@ async function handleApi(request, env, url) {
     }
   }
   if (method === 'GET' && pathname === '/api/catalog') {
-    return json(200, { products: await listProducts(database), address, demo })
+    return json(200, { products: await listProducts(database), address, demo, orangeMoney: Boolean(recipient) })
   }
   const photoRoute = productPhotoRoute.exec(pathname)
   if (photoRoute && (method === 'GET' || method === 'HEAD')) {
@@ -120,7 +121,7 @@ async function handleApi(request, env, url) {
     const checkout = pathname === '/api/checkout'
       ? { phone: customerPhone(body.phone), ...await checkoutSession(request, env, profile) }
       : undefined
-    const { status, order } = await createOrder(database, body, address, profile, listProducts, checkout)
+    const { status, order } = await createOrder(database, body, address, profile, listProducts, checkout, recipient)
     return json(status, { order })
   }
   const tracking = /^\/api\/orders\/([\w-]{32})$/.exec(pathname)
@@ -128,6 +129,11 @@ async function handleApi(request, env, url) {
     const order = await database.prepare('SELECT * FROM orders WHERE token = ?').bind(tracking[1]).first()
     if (!order) throw new ApiError(404, 'Commande introuvable.')
     return json(200, { order: formatTrackingOrder(order, address) })
+  }
+  const paymentRoute = /^\/api\/orders\/([\w-]{32})\/payment$/.exec(pathname)
+  if (method === 'PUT' && paymentRoute) {
+    const { reference } = await readJson(request)
+    return json(200, { order: await reportPayment(database, paymentRoute[1], readPaymentReference(reference), address) })
   }
   if (pathname.startsWith('/api/customer/')) {
     if (method === 'POST' && ['/api/customer/register', '/api/customer/login'].includes(pathname)) {
@@ -174,6 +180,11 @@ async function handleApi(request, env, url) {
     if (['PATCH', 'PUT'].includes(method) && orderRoute) {
       const { status } = await readJson(request)
       return json(200, { order: await updateOrder(database, Number(orderRoute[1]), status, address) })
+    }
+    const orderPaymentRoute = /^\/api\/admin\/orders\/(\d{1,15})\/payment$/.exec(pathname)
+    if (method === 'PUT' && orderPaymentRoute) {
+      const { reference } = await readJson(request)
+      return json(200, { order: await confirmPayment(database, Number(orderPaymentRoute[1]), readPaymentReference(reference), address) })
     }
     if (pathname === '/api/admin/products') {
       if (method === 'GET') return json(200, { products: await listProducts(database) })

@@ -132,6 +132,13 @@ function formatOrder(row, address, withToken = false) {
     items: JSON.parse(items),
     createdAt,
     address,
+    ...(row.orangeMoneyNumber ? {
+      payment: {
+        number: row.orangeMoneyNumber,
+        reference: row.paymentReference ?? null,
+        confirmedAt: row.paymentConfirmedAt ?? null,
+      },
+    } : {}),
     ...(withToken ? { token } : {}),
   }
 }
@@ -147,6 +154,21 @@ function formatTrackingOrder(row, address) {
     order.inAccount = true
   }
   return order
+}
+
+function orangeMoneyRecipient(value) {
+  const number = value?.trim() || null
+  if (number && !/^\+2376\d{8}$/.test(number.replaceAll(' ', ''))) {
+    throw new Error('Renseignez ORANGE_MONEY_NUMBER au format +237 suivi de neuf chiffres.')
+  }
+  return number
+}
+
+function readPaymentReference(value) {
+  if (typeof value !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(value.trim())) {
+    throw new ApiError(400, 'Saisissez la référence de transaction indiquée par Orange Money.')
+  }
+  return value.trim().toUpperCase()
 }
 
 function orderInput(body) {
@@ -199,6 +221,6 @@ const invalidCustomerLogin = 'Numéro de téléphone ou mot de passe incorrect.'
 
 export {
   ApiError, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder, formatTrackingOrder, hashPassword,
-  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orderInput, requiredText, transitions,
+  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orangeMoneyRecipient, orderInput, readPaymentReference, requiredText, transitions,
   maxProductBodyBytes, productChanges, productFields, productPhotoHeaders, productPhotoRoute, productValues,
 }

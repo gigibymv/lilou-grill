@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, LogOut, RefreshCw } from 'lucide-react';
-import { api, money, statuses } from './shared.js';
+import { api, money, orderStatus } from './shared.js';
 import PhoneField, { normalizePhoneInput } from './PhoneField.jsx';
 import './customer.css';
 
@@ -184,7 +184,7 @@ function CustomerOrder({ order }) {
         <time dateTime={order.createdAt}>{dateFormatter.format(new Date(order.createdAt))}</time>
         <p>{itemLabel}</p>
       </div>
-      <span className={`customer-status customer-status-${order.status}`}>{statuses[order.status]}</span>
+      <span className={`customer-status customer-status-${order.status}`}>{orderStatus(order)}</span>
       <strong className="customer-order-total">{money(order.total)}</strong>
     </li>
   );
