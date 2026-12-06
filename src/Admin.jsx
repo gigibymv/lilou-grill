@@ -433,16 +433,26 @@ function Products({ products, onSave }) {
   }
 
   useLayoutEffect(() => {
-    if (editor !== null) return;
-    if (trigger.current?.isConnected) {
-      trigger.current.focus({ preventScroll: true });
-      trigger.current.scrollIntoView({ block: 'nearest' });
-    }
+    if (editor !== null || !trigger.current) return;
+    const { button, rowTop } = trigger.current;
     trigger.current = null;
+    const currentButton = button.id ? document.getElementById(button.id) : button;
+    if (!currentButton?.isConnected) return;
+
+    currentButton.focus({ preventScroll: true });
+    const row = currentButton.closest('.lg-admin-product');
+    if (row && rowTop !== undefined) {
+      const { top, height } = row.getBoundingClientRect();
+      const visibleTop = Math.max(0, Math.min(rowTop, window.innerHeight - height));
+      window.scrollBy({ top: top - visibleTop, behavior: 'instant' });
+    } else {
+      currentButton.scrollIntoView({ block: 'nearest' });
+    }
   }, [editor]);
 
   function startEditing(event, product) {
-    trigger.current = event.currentTarget;
+    const button = event.currentTarget;
+    trigger.current = { button, rowTop: button.closest('.lg-admin-product')?.getBoundingClientRect().top };
     setEditor(product);
   }
 
@@ -477,8 +487,8 @@ function Products({ products, onSave }) {
                       <strong>{money(product.promoPrice ?? product.price)}</strong>
                       {product.promoPrice != null && <small><s>{money(product.price)}</s> ({discount(product)})</small>}
                     </span>
-                    <button className="lg-admin-icon-button" type="button" onClick={(event) => startEditing(event, product)}
-                      disabled={editor !== null} aria-label={[`Modifier ${product.name}`,
+                    <button className="lg-admin-icon-button" id={`lg-admin-edit-${product.id}`} type="button"
+                      onClick={(event) => startEditing(event, product)} disabled={editor !== null} aria-label={[`Modifier ${product.name}`,
                         product.subcategory && portionText(product.portion),
                         product.subcategory && `à ${money(product.price)}`].filter(Boolean).join(', ')}>
                       <Pencil size={17} aria-hidden="true" />
