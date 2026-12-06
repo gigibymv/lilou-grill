@@ -58,10 +58,10 @@ function readCart() {
   }
 }
 
-function Brand({ reducedMotion, team }) {
+function Brand({ reducedMotion, team, logo }) {
   return (
     <a className="brand" href="/" aria-label="Lilou Grill, accueil">
-      {team ? <img className="brand-mark brand-logo" src="/images/lilou-grill-logo.svg" alt="" width={657} height={289} /> : (
+      {team || logo ? <img className="brand-mark brand-logo" src={logo || "/images/lilou-grill-logo.svg"} alt="" width={657} height={289} /> : (
         <BrandMark reducedMotion={reducedMotion} />
       )}
     </a>
@@ -220,7 +220,7 @@ function Showcase({ onSelect, address }) {
         <img src="/images/hero-grillades-braisees.webp"
           srcSet="/images/hero-grillades-braisees-760.webp 760w, /images/hero-grillades-braisees.webp 1448w"
           sizes="(max-width: 680px) calc(100vw - 32px), (max-width: 1280px) 52vw, 650px"
-          alt="Maquereau braisé et brochettes de bœuf"
+          alt="Plateau de poisson braisé, brochettes, saucisses et poulet, avec du piment rouge et de la sauce verte"
           width="1448" height="1086" fetchPriority="high" />
       </div>
     </section>
@@ -395,7 +395,7 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
 
       <section id="menu" className="menu-canopy" aria-labelledby="menu-title">
         <div className="menu-head">
-          <h2 id="menu-title">À la carte</h2>
+          <h2 id="menu-title" tabIndex={-1}>À la carte</h2>
           <div className="menu-filters" role="group" aria-label="Catégories du menu">
             {[...menuCategories, ...customCategories].map(({ id, label }) => (
               <button key={id} type="button" aria-pressed={activeView === id} onClick={() => onSelect(id)}>{label}</button>
@@ -429,16 +429,36 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
   );
 }
 
-function Footer({ address, reducedMotion, team }) {
+function Footer({ address, team, shopping, onSelect }) {
+  function showMenu(event) {
+    if (!shopping || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onSelect('dishes', true);
+    requestAnimationFrame(() => document.getElementById('menu-title')?.focus({ preventScroll: true }));
+  }
+
   return (
     <footer className="site-footer">
       <div className="layout footer-inner">
-        <Brand reducedMotion={reducedMotion} team={team} />
-        <div className="footer-location">
-          <h2>Retrait et contact</h2>
-          <p>{address || 'Chez Lilou Grill'}</p>
+        <Brand logo="/images/lilou-grill-logo-light.svg" />
+        <section className="footer-location" aria-labelledby="footer-pickup-title">
+          <h2 id="footer-pickup-title">Retrait et contact</h2>
+          <p>{address || 'Retrait chez Lilou Grill'}</p>
           <PickupContact />
-        </div>
+        </section>
+        {!team && (
+          <nav className="footer-nav" aria-labelledby="footer-nav-title">
+            <h2 id="footer-nav-title">Commander</h2>
+            <ul>
+              <li><a href="/#menu" onClick={showMenu}>Le menu</a></li>
+              <li><a href="/mon-compte">Mon compte</a></li>
+            </ul>
+          </nav>
+        )}
+      </div>
+      <div className="layout footer-bottom">
+        <small>© {new Date().getFullYear()} Lilou Grill. Tous droits réservés.</small>
+        <a href="/equipe" aria-current={team ? 'page' : undefined}>Espace équipe</a>
       </div>
     </footer>
   );
@@ -568,7 +588,7 @@ function App() {
         <Shop catalog={catalog} loadError={loadError} reload={reload} view={view} onSelect={selectView}
           cart={cart} onQuantity={changeQuantity} animatedId={animatedId} />
       )}
-      <Footer address={catalog?.address} reducedMotion={reducedMotion} team={team} />
+      <Footer address={catalog?.address} team={team} shopping={shopping} onSelect={selectView} />
       {shopping && catalog && count > 0 && (
         <CartShortcut buttonRef={cartShortcut} count={count} hasUnavailable={summary.hasUnavailable}
           onOpen={openCart} reducedMotion={reducedMotion} />
