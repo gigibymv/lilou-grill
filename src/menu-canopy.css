@@ -138,12 +138,12 @@
 .product-option-details + .product-action .price-line { text-align: end; }
 
 .menu-side-suggestions {
-  --sides-line: #bdcbb7;
+  --sides-line: #a3bd94;
   margin-top: 14px;
   padding: 8px 12px 6px;
   border: 1px solid var(--sides-line);
   border-radius: 8px;
-  background: #e5ecdf;
+  background: #d4eac7;
   scroll-margin-bottom: calc(80px + env(safe-area-inset-bottom));
 }
 
@@ -188,13 +188,13 @@
 .menu-side-suggestions .price-line strong { font-size: .83rem; }
 
 .menu-side-suggestions .product-quantity:not([data-selected]) .action-button {
-  --button-face: #cfddc6;
+  --button-face: #b7d6ab;
   --button-ink: var(--canopy-ink);
 }
 
 .menu-side-suggestions .product-quantity[data-selected]::before {
   border-color: var(--sides-line);
-  background: #dbe6d6;
+  background: #c4deb9;
 }
 
 .product-action {
