@@ -1,8 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDown, ArrowRight, Flame, MapPin, Minus, Pause, Play, Plus, ShoppingBag, UserRound } from 'lucide-react';
+import { ArrowDown, ArrowRight, MapPin, Minus, Plus, ShoppingBag, UserRound } from 'lucide-react';
 import Customer from './Customer.jsx';
 import Admin from './Admin.jsx';
+import BrandMark from './BrandMark.jsx';
+import CartCount from './CartCount.jsx';
 import { CartDrawer, Tracking } from './Checkout.jsx';
 import PickupContact from './PickupContact.jsx';
 import { api, cartSummary, discount, effectivePrice, maxQuantity, money, portionText, portions } from './shared.js';
@@ -10,6 +12,36 @@ import './styles.css';
 import './buttons.css';
 
 const cartKey = 'lilou-grill-cart';
+const motionKey = 'lilou-grill-reduced-motion';
+const motionQuery = '(prefers-reduced-motion: reduce)';
+
+function useSiteMotion() {
+  const [optOut, setOptOut] = useState(() => {
+    try { return localStorage.getItem(motionKey) === 'true'; } catch { return false; }
+  });
+  const [systemReduced, setSystemReduced] = useState(() => matchMedia(motionQuery).matches);
+  const reducedMotion = systemReduced || optOut;
+
+  useEffect(() => {
+    const preference = matchMedia(motionQuery);
+    const sync = () => setSystemReduced(preference.matches);
+    sync();
+    preference.addEventListener('change', sync);
+    return () => preference.removeEventListener('change', sync);
+  }, []);
+
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute('data-reduced-motion', reducedMotion);
+  }, [reducedMotion]);
+
+  function toggle() {
+    const next = !optOut;
+    setOptOut(next);
+    try { localStorage.setItem(motionKey, String(next)); } catch { /* The setting still applies to this page. */ }
+  }
+
+  return { reducedMotion, systemReduced, toggle };
+}
 
 function readCart() {
   try {
@@ -21,19 +53,19 @@ function readCart() {
   }
 }
 
-function Brand() {
+function Brand({ reducedMotion }) {
   return (
     <a className="brand" href="/" aria-label="Lilou Grill, accueil">
-      <Flame aria-hidden="true" /><span>Lilou Grill</span>
+      <BrandMark reducedMotion={reducedMotion} />
     </a>
   );
 }
 
-function Header({ count, onCart, cartButton, view, onSelect, shopping, account }) {
+function Header({ count, onCart, cartButton, view, onSelect, shopping, account, reducedMotion }) {
   return (
     <header className="site-header">
       <div className="layout header-inner">
-        <Brand />
+        <Brand reducedMotion={reducedMotion} />
         <nav className="site-nav" aria-label="Navigation principale">
           <a href="/#menu" className={shopping && view === 'all' ? 'is-current' : undefined}
             onClick={shopping ? (event) => { event.preventDefault(); onSelect('all', true); } : undefined}>Le menu</a>
@@ -50,7 +82,7 @@ function Header({ count, onCart, cartButton, view, onSelect, shopping, account }
           <button ref={cartButton} className="header-cart" type="button" onClick={onCart} aria-label={`Panier, ${portions(count)}`}>
             <ShoppingBag size={18} aria-hidden="true" />
             <span className="header-cart-label">Panier</span>
-            {count > 0 && <span className="cart-count" aria-hidden="true">{count}</span>}
+            <CartCount count={count} reducedMotion={reducedMotion} />
           </button>
         </div>
       </div>
@@ -141,21 +173,12 @@ function ProductRow({ product, quantity, onQuantity, animate, heading: Heading }
 const specialties = ['Poissons braisés', 'Brochettes', 'Saucisses', 'Poulet'];
 
 function HeroSpecialties() {
-  const [paused, setPaused] = useState(false);
-
   return (
-    <div className="hero-specialties" data-paused={paused}>
-      <div className="hero-specialties-window">
-        <ul className="hero-specialties-list" role="list">
-          {specialties.map((specialty) => <li key={specialty}>{specialty}</li>)}
-          <li className="hero-specialties-repeat" aria-hidden="true">{specialties[0]}</li>
-        </ul>
-      </div>
-      <button type="button" className="hero-specialties-toggle"
-        aria-label={paused ? 'Reprendre le défilement des spécialités' : 'Mettre en pause le défilement des spécialités'}
-        onClick={() => setPaused((current) => !current)}>
-        {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
-      </button>
+    <div className="hero-specialties">
+      <ul className="hero-specialties-list" role="list">
+        {specialties.map((specialty) => <li key={specialty}><span>{specialty}</span></li>)}
+        <li className="hero-specialties-repeat" aria-hidden="true"><span>{specialties[0]}</span></li>
+      </ul>
     </div>
   );
 }
@@ -251,22 +274,28 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
   );
 }
 
-function Footer({ address }) {
+function Footer({ address, motion }) {
   return (
     <footer className="site-footer">
       <div className="layout footer-inner">
-        <Brand />
+        <Brand reducedMotion={motion.reducedMotion} />
         <div className="footer-location">
           <div>{address || 'Retrait chez Lilou Grill'}</div>
           <PickupContact />
         </div>
-        <a href="/equipe">Espace équipe</a>
+        <div className="footer-links">
+          <a href="/equipe">Espace équipe</a>
+          {!motion.systemReduced && <button type="button" aria-pressed={motion.reducedMotion} onClick={motion.toggle}>
+            Réduire les animations
+          </button>}
+        </div>
       </div>
     </footer>
   );
 }
 
 function App() {
+  const motion = useSiteMotion();
   const [path, setPath] = useState(window.location.pathname);
   const [view, setView] = useState(() => new URLSearchParams(window.location.search).get('vue') === 'bons-plans' ? 'deals' : 'all');
   const [catalog, setCatalog] = useState(null);
@@ -314,8 +343,7 @@ function App() {
     const target = next === 'deals' ? '/?vue=bons-plans#menu' : '/#menu';
     window.history.replaceState(null, '', target);
     if (jump) {
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      document.querySelector('#menu')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+      document.querySelector('#menu')?.scrollIntoView({ behavior: motion.reducedMotion ? 'auto' : 'smooth' });
     }
   }
 
@@ -330,7 +358,7 @@ function App() {
       else delete next[id];
       return next;
     });
-    setCartActivity({ id, name: product.name, animate: event.detail > 0 });
+    setCartActivity({ id, name: product.name });
   }
 
   function openCart(event) {
@@ -360,7 +388,7 @@ function App() {
   const shopping = !team && !token && !account;
   const products = catalog?.products ?? [];
   const summary = cartSummary(cart, products);
-  const animatedId = cartActivity?.animate ? cartActivity.id : null;
+  const animatedId = cartActivity?.id ?? null;
   const latestQuantity = cart[cartActivity?.id] ?? 0;
   const announcement = cartActivity && (latestQuantity
     ? `${cartActivity.name}, ${portions(latestQuantity)} dans le panier.`
@@ -370,17 +398,19 @@ function App() {
     <>
       <a className="skip-link" href="#contenu">Aller au contenu</a>
       <Header count={count} onCart={openCart} cartButton={cartButton}
-        view={view} onSelect={selectView} shopping={shopping} account={account} />
-      {team ? <Admin /> : account ? <Customer /> : token ? <Tracking token={token} address={catalog?.address} /> : (
+        view={view} onSelect={selectView} shopping={shopping} account={account} reducedMotion={motion.reducedMotion} />
+      {team ? <Admin /> : account ? <Customer /> : token ? (
+        <Tracking token={token} address={catalog?.address} reducedMotion={motion.reducedMotion} />
+      ) : (
         <Shop catalog={catalog} loadError={loadError} reload={reload} view={view} onSelect={selectView}
           cart={cart} onQuantity={changeQuantity} animatedId={animatedId} />
       )}
-      <Footer address={catalog?.address} />
+      <Footer address={catalog?.address} motion={motion} />
       {shopping && catalog && count > 0 && (
         <CartShortcut buttonRef={cartShortcut} summary={summary} onOpen={openCart} animate={Boolean(animatedId)} />
       )}
       <CartDrawer open={cartOpen} onClose={closeCart} cart={cart} setCart={setCart}
-        products={products} summary={summary} onQuantity={changeQuantity} announcement={announcement}
+        products={products} summary={summary} onQuantity={changeQuantity} announcement={announcement} animatedId={animatedId}
         opener={cartOpener} fallbackFocus={cartButton}
         onCatalogChange={(products) => setCatalog((current) => current && ({ ...current, products }))}
         onOrdered={ordered} address={catalog?.address} />

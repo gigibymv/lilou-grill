@@ -14,6 +14,9 @@
   --paper: #fffcf5;
   --surface: #f1eee4;
   --ink: #202920;
+  --flame-green: #20914b;
+  --flame-red: #d33432;
+  --flame-gold: #f4cc31;
   --muted: #565e53;
   --accent: #32674b;
   --accent-dark: var(--forest);
@@ -105,16 +108,24 @@ img { display: block; max-width: 100%; }
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  width: max-content;
+  width: clamp(106px, 11vw, 140px);
   min-height: 44px;
-  font: 690 clamp(1.15rem, 2.2vw, 1.6rem)/1.1 var(--display);
-  letter-spacing: -.033em;
+  padding: 4px 7px;
+  border-radius: 7px;
 }
 
-.brand svg { width: 1.1em; height: 1.1em; color: var(--forest); stroke-width: 2.25; }
-body:has(.shop) .brand:not(:focus-visible) svg { color: var(--yellow); }
-.brand:focus-visible svg { color: currentColor; }
+.brand-mark { display: block; width: 100%; height: auto; }
+body:has(.shop) .brand:not(:focus-visible) { background: var(--cream); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand-mark[data-words-enter] .brand-word { animation: brand-word-in 340ms cubic-bezier(.23, 1, .32, 1) backwards; }
+  .brand-mark[data-words-enter] .brand-grill { animation-delay: 105ms; }
+
+  @keyframes brand-word-in {
+    from { opacity: .65; translate: 0 7px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+}
 
 .site-nav, .header-actions, .header-cart { display: flex; align-items: center; }
 .site-nav, .header-actions { gap: 6px; }
@@ -152,17 +163,42 @@ body:has(.shop) .site-nav .is-current:not(:focus-visible) { text-decoration-colo
 body:has(.shop) .header-cart:not(:focus-visible) { background: #253328; }
 
 .cart-count {
+  position: relative;
+  isolation: isolate;
   display: inline-grid;
   min-width: 22px;
   min-height: 22px;
-  place-items: center;
-  padding-inline: 4px;
   border-radius: 5px;
-  background: var(--yellow);
   color: var(--ink);
   font-size: .74rem;
   font-variant-numeric: tabular-nums;
 }
+
+.cart-count[hidden] { display: none; }
+
+.cart-count-heat {
+  position: absolute;
+  z-index: -1;
+  inset: -2px;
+  border-radius: 7px;
+  background: conic-gradient(from -40deg, var(--flame-gold), var(--flame-red) 31%, var(--flame-green) 69%, var(--flame-gold));
+  box-shadow: 0 0 5px #eb896f45;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cart-count-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 22px;
+  overflow: hidden;
+  padding-inline: 4px;
+  border-radius: inherit;
+  background: var(--yellow);
+}
+
+.cart-count-old { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none; }
 
 .cart-shortcut {
   --cart-shortcut-bottom: max(14px, env(safe-area-inset-bottom));
@@ -217,14 +253,12 @@ body:has(.cart-shortcut) .site-footer { margin-bottom: calc(82px + env(safe-area
 }
 
 .hero-specialties {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 12px 0 16px;
+  margin: 12px 0 20px;
   color: var(--yellow);
-  font-size: clamp(1.06rem, 1.65vw, 1.42rem);
-  font-weight: 520;
-  line-height: 1.5;
+  font-size: clamp(1.43rem, 3.4vw, 2.4rem);
+  font-weight: 650;
+  letter-spacing: -.027em;
+  line-height: 1.28;
 }
 
 .hero-specialties-list {
@@ -236,43 +270,43 @@ body:has(.cart-shortcut) .site-footer { margin-bottom: calc(82px + env(safe-area
   list-style: none;
 }
 
-.hero-specialties-repeat, .hero-specialties-toggle { display: none; }
+.hero-specialties-repeat { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .hero-specialties-window {
-    block-size: 1.5em;
+  html:not([data-reduced-motion]) .hero-specialties {
+    block-size: 1.28em;
     overflow: hidden;
   }
 
-  .hero-specialties-list {
+  html:not([data-reduced-motion]) .hero-specialties-list {
     display: block;
     animation: hero-specialties-scroll 14.4s cubic-bezier(.23, 1, .32, 1) infinite;
   }
 
-  .hero-specialties-repeat { display: list-item; }
-  .hero-specialties[data-paused="true"] .hero-specialties-list { animation-play-state: paused; }
+  html:not([data-reduced-motion]) .hero-specialties-repeat { display: list-item; }
 
-  .hero-specialties-toggle {
-    display: grid;
-    min-width: 44px;
-    height: 44px;
-    place-items: center;
-    padding: 0;
-    border: 1px solid transparent;
-    border-radius: var(--radius-control);
-    background: transparent;
-    color: var(--page-muted);
+  @supports (background-clip: text) {
+    html:not([data-reduced-motion]) .hero-specialties li span {
+      display: inline-block;
+      background: linear-gradient(112deg, #f4cc31 5%, #ffe6a1 29%, #ff9d70 49%, #faba71 68%, #a7cd8b 91%, #f4cc31);
+      background-size: 220% 100%;
+      background-clip: text;
+      color: transparent;
+      animation: hero-flame-ink 7.2s ease-in-out infinite alternate;
+    }
   }
-
-  .hero-specialties-toggle:hover { border-color: var(--page-line); }
-  .hero-specialties-toggle:focus-visible { background: var(--focus); color: var(--ink); }
 
   @keyframes hero-specialties-scroll {
     0%, 22.5% { transform: translateY(0); }
-    25%, 47.5% { transform: translateY(-1.5em); }
-    50%, 72.5% { transform: translateY(-3em); }
-    75%, 97.5% { transform: translateY(-4.5em); }
-    100% { transform: translateY(-6em); }
+    25%, 47.5% { transform: translateY(-1.28em); }
+    50%, 72.5% { transform: translateY(-2.56em); }
+    75%, 97.5% { transform: translateY(-3.84em); }
+    100% { transform: translateY(-5.12em); }
+  }
+
+  @keyframes hero-flame-ink {
+    from { background-position: 0 50%; }
+    to { background-position: 100% 50%; }
   }
 }
 
@@ -451,15 +485,22 @@ body:has(.cart-shortcut) .site-footer { margin-bottom: calc(82px + env(safe-area
   gap: 8px 18px;
   border-top: 1px solid var(--page-line);
 }
-.footer-inner .brand { font-size: clamp(1.08rem, 1.7vw, 1.35rem); }
-.footer-inner > a:last-child {
+.footer-inner .brand { width: 102px; }
+.footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.footer-links :is(a, button) {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
   text-decoration: underline;
   text-underline-offset: .22em;
 }
-.footer-location, .footer-inner > a:last-child { font-size: .85rem; }
+.footer-links button:focus-visible { background: var(--focus); color: var(--ink); }
+.footer-links button[aria-pressed="true"] { font-weight: 660; }
+.footer-location, .footer-links { font-size: .85rem; }
 .footer-location { color: var(--page-muted); }
 
 body:has(.shop) :is(.header-inner, .footer-inner) { border-color: transparent; }
@@ -505,7 +546,7 @@ body:has(.shop) :is(.header-inner, .footer-inner) { border-color: transparent; }
   }
   .cart-value-change { animation: cart-value-in 150ms cubic-bezier(.23, 1, .32, 1); }
   @keyframes cart-value-in {
-    from { opacity: .55; transform: translateY(3px); }
+    from { opacity: .55; transform: translateY(4px); }
     to { opacity: 1; transform: translateY(0); }
   }
 }
@@ -526,7 +567,7 @@ body:has(.shop) :is(.header-inner, .footer-inner) { border-color: transparent; }
   .hero-copy { grid-area: intro; }
   .hero-order { grid-area: order; }
   .hero h1 { font-size: clamp(2.14rem, 9.5vw, 3.8rem); text-wrap: wrap; }
-  .hero-specialties { margin: 5px 0 0; }
+  .hero-specialties { margin: 8px 0 0; }
   .hero-pickup { margin-top: 12px; }
   .hero-photo img { aspect-ratio: 1.45; }
   .menu-head { align-items: start; flex-direction: column; }
@@ -555,8 +596,16 @@ body:has(.shop) :is(.header-inner, .footer-inner) { border-color: transparent; }
 @media (forced-colors: active) {
   :is(a, button, input, select, summary, textarea):focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .menu-filters button::after { forced-color-adjust: none; background: Highlight; }
+  .hero-specialties li span { color: CanvasText !important; }
+  .brand { forced-color-adjust: none; background: var(--cream); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+[data-reduced-motion] *, [data-reduced-motion] *::before, [data-reduced-motion] *::after {
+  scroll-behavior: auto !important;
+  transition: none !important;
+  animation: none !important;
 }

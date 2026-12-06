@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Check, CircleAlert, Clipboard, Clock3,
   LoaderCircle, MapPin, Minus, Plus, RefreshCw, ShoppingBag, Wallet, X,
@@ -57,13 +57,13 @@ async function checkoutAttempt(payload, previous) {
   return { requestId, serialized, fingerprint };
 }
 
-function PickupDetails({ address }) {
+function PickupDetails({ address, title = 'Retrait chez Lilou Grill' }) {
   return (
     <div className="pickup-details">
       <div>
         <MapPin size={19} aria-hidden="true" />
         <span>
-          <strong>Retrait chez Lilou Grill</strong>
+          <strong>{title}</strong>
           {address && <span className="pickup-address">{address}</span>}
           <PickupContact />
         </span>
@@ -78,7 +78,42 @@ function PickupDetails({ address }) {
   );
 }
 
-export function CartDrawer({ open, onClose, cart, setCart, products, summary, onQuantity, announcement,
+function CartSide({ product, quantity, busy, keepOptions, onQuantity, onSubtract, animate }) {
+  const addButton = useRef(null);
+  const price = effectivePrice(product);
+
+  return (
+    <li className="cart-side" data-selected={quantity > 0 || undefined}>
+      <div className="cart-side-label">
+        <strong>{product.name}</strong>
+        {product.available ? (
+          <span><strong>{money(price * (quantity || 1))}</strong>
+            {quantity > 1 && <> · {money(price)} / portion</>}
+          </span>
+        ) : <span>Indisponible</span>}
+      </div>
+      <div className="cart-side-quantity" role="group" aria-label={`Quantité de ${product.name}`}>
+        {quantity > 0 && (
+          <>
+            <button className="checkout-icon-button cart-side-control" type="button" disabled={busy}
+              aria-label={`Retirer une portion de ${product.name}`}
+              onClick={(event) => onSubtract(product, quantity, event, keepOptions && product.available ? addButton.current : undefined)}>
+              <Minus size={17} aria-hidden="true" />
+            </button>
+            <span key={quantity} className={animate ? 'cart-value-change' : undefined}>{quantity}</span>
+          </>
+        )}
+        <button ref={addButton} className="checkout-icon-button cart-side-control" type="button"
+          disabled={busy || !product.available} aria-disabled={quantity >= maxQuantity || undefined}
+          aria-label={`Ajouter ${product.name} au panier`} onClick={(event) => onQuantity(product.id, 1, event)}>
+          <Plus size={17} aria-hidden="true" />
+        </button>
+      </div>
+    </li>
+  );
+}
+
+export function CartDrawer({ open, onClose, cart, setCart, products, summary, onQuantity, announcement, animatedId,
   opener, fallbackFocus, onCatalogChange, onOrdered, address }) {
   const dialog = useRef(null);
   const closeButton = useRef(null);
@@ -93,7 +128,8 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
   const [busy, setBusy] = useState(false);
   const [customer, setCustomer] = useState(undefined);
   const { rows, availableRows, count, total, hasUnavailable } = summary;
-  const sides = products.filter((product) => product.category === 'side' && product.available);
+  const dishes = rows.filter(({ product }) => product.category !== 'side');
+  const sides = products.filter((product) => product.category === 'side' && (cart[product.id] || (count > 0 && product.available)));
 
   useEffect(() => {
     const element = dialog.current;
@@ -125,8 +161,8 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
     if (loginRequired) passwordField.current?.focus();
   }, [loginRequired]);
 
-  function subtract(product, quantity, event) {
-    if (quantity === 1 && document.activeElement === event.currentTarget) closeButton.current.focus();
+  function subtract(product, quantity, event, focusTarget = closeButton.current) {
+    if (quantity === 1 && document.activeElement === event.currentTarget) focusTarget.focus({ preventScroll: true });
     onQuantity(product.id, -1, event);
   }
 
@@ -233,34 +269,39 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
         <div className="cart-scroll">
           <span className="sr-only" role="status">{open && announcement}</span>
 
-          {rows.length ? (
-            <ul className="cart-items">
-              {rows.map(({ product, quantity }) => (
-                <li key={product.id} className={product.image ? 'cart-item' : 'cart-item cart-item-no-photo'}>
-                  {product.image && (
-                    <div className="cart-item-photo">
-                      <img src={product.image} alt="" referrerPolicy="no-referrer" />
+          {dishes.length > 0 && (
+            <section className="cart-section" aria-labelledby="cart-dishes-title">
+              <h3 className="cart-section-title" id="cart-dishes-title">Plats</h3>
+              <ul className="cart-items">
+                {dishes.map(({ product, quantity }) => (
+                  <li key={product.id} className={product.image ? 'cart-item' : 'cart-item cart-item-no-photo'}>
+                    {product.image && (
+                      <div className="cart-item-photo">
+                        <img src={product.image} alt="" referrerPolicy="no-referrer" />
+                      </div>
+                    )}
+                    <div className="cart-item-info">
+                      <strong>{product.name}</strong>
+                      <span>{product.available ? portionText(product.portion) : 'Indisponible'}</span>
+                      <div className="cart-quantity" role="group" aria-label={`Quantité de ${product.name}`}>
+                        <button type="button" onClick={(event) => subtract(product, quantity, event)} disabled={busy} aria-label={`Retirer une portion de ${product.name}`}>
+                          <Minus size={15} aria-hidden="true" />
+                        </button>
+                        <span key={quantity} className={animatedId === product.id ? 'cart-value-change' : undefined}>{quantity}</span>
+                        <button type="button" onClick={(event) => onQuantity(product.id, 1, event)} disabled={busy || !product.available}
+                          aria-disabled={quantity >= maxQuantity || undefined} aria-label={`Ajouter une portion de ${product.name}`}>
+                          <Plus size={15} aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
-                  )}
-                  <div className="cart-item-info">
-                    <strong>{product.name}</strong>
-                    <span>{product.available ? portionText(product.portion) : 'Indisponible'}</span>
-                    <div className="cart-quantity" role="group" aria-label={`Quantité de ${product.name}`}>
-                      <button type="button" onClick={(event) => subtract(product, quantity, event)} disabled={busy} aria-label={`Retirer une portion de ${product.name}`}>
-                        <Minus size={15} aria-hidden="true" />
-                      </button>
-                      <span key={quantity} className="cart-value-change">{quantity}</span>
-                      <button type="button" onClick={(event) => onQuantity(product.id, 1, event)} disabled={busy || !product.available}
-                        aria-disabled={quantity >= maxQuantity || undefined} aria-label={`Ajouter une portion de ${product.name}`}>
-                        <Plus size={15} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                  <strong className="cart-line-total">{money(effectivePrice(product) * quantity)}</strong>
-                </li>
-              ))}
-            </ul>
-          ) : (
+                    <strong className="cart-line-total">{money(effectivePrice(product) * quantity)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {rows.length === 0 && (
             <div className="cart-empty">
               <ShoppingBag size={32} strokeWidth={1.5} aria-hidden="true" />
               <p>Votre panier est vide.</p>
@@ -268,51 +309,51 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
             </div>
           )}
 
-          {count > 0 && sides.length > 0 && (
-            <section className="cart-sides" aria-labelledby="cart-sides-title">
-              <h3 id="cart-sides-title">Ajouter un accompagnement</h3>
+          {sides.length > 0 && (
+            <section className="cart-section cart-sides" aria-labelledby="cart-sides-title">
+              <div className="cart-sides-heading">
+                <h3 className="cart-section-title" id="cart-sides-title">Accompagnements</h3>
+                {dishes.length > 0 && <span>Facultatif</span>}
+              </div>
               <ul>
                 {sides.map((product) => (
-                  <li key={product.id}>
-                    <span>{product.name}</span>
-                    <strong>{money(effectivePrice(product))}</strong>
-                    <button className="checkout-icon-button checkout-side-add" type="button" aria-label={`Ajouter ${product.name} au panier`}
-                      onClick={(event) => onQuantity(product.id, 1, event)} disabled={busy}
-                      aria-disabled={(cart[product.id] ?? 0) >= maxQuantity || undefined}>
-                      <Plus size={18} aria-hidden="true" />
-                    </button>
-                  </li>
+                  <CartSide key={product.id} product={product} quantity={cart[product.id] || 0} busy={busy}
+                    keepOptions={count > 1} onQuantity={onQuantity} onSubtract={subtract} animate={animatedId === product.id} />
                 ))}
               </ul>
             </section>
           )}
 
           {count > 0 && (
-            <form className="cart-form" id="cart-order-form" onSubmit={submit}>
-              <PickupDetails address={address} />
-              <label htmlFor="pickup-name">Nom et prénom</label>
-              <input id="pickup-name" name="name" autoComplete="name" maxLength={100} required
-                value={name} disabled={busy} onChange={(event) => setName(event.target.value)} />
-              <PhoneField id="pickup-phone" value={phone} disabled={busy} onChange={(value) => {
-                setPhone(value);
-                if (loginRequired) {
-                  setLoginRequired(false);
-                  setPassword('');
-                  setNotice(null);
-                }
-              }} />
-              {loginRequired && (
-                <>
-                  <label htmlFor="pickup-account-password">Mot de passe</label>
-                  <input ref={passwordField} id="pickup-account-password" type="password" autoComplete="current-password"
-                    required maxLength={128} value={password} disabled={busy}
-                    onChange={(event) => setPassword(event.target.value)} />
-                </>
-              )}
-              {!loginRequired && <p className="cart-account-note">
-                {customer ? 'La commande apparaîtra dans Mon compte.' :
-                  'Votre compte sera créé à la confirmation pour retrouver vos commandes.'}
-              </p>}
+            <form className="cart-section cart-form" id="cart-order-form" aria-labelledby="cart-pickup-title" onSubmit={submit}>
+              <h3 className="cart-section-title" id="cart-pickup-title">Retrait</h3>
+              <PickupDetails address={address} title="Lilou Grill" />
+              <fieldset className="cart-contact-fields">
+                <legend>Vos coordonnées</legend>
+                <label htmlFor="pickup-name">Nom et prénom</label>
+                <input id="pickup-name" name="name" autoComplete="name" maxLength={100} required
+                  value={name} disabled={busy} onChange={(event) => setName(event.target.value)} />
+                <PhoneField id="pickup-phone" value={phone} disabled={busy} onChange={(value) => {
+                  setPhone(value);
+                  if (loginRequired) {
+                    setLoginRequired(false);
+                    setPassword('');
+                    setNotice(null);
+                  }
+                }} />
+                {loginRequired && (
+                  <>
+                    <label htmlFor="pickup-account-password">Mot de passe</label>
+                    <input ref={passwordField} id="pickup-account-password" type="password" autoComplete="current-password"
+                      required maxLength={128} value={password} disabled={busy}
+                      onChange={(event) => setPassword(event.target.value)} />
+                  </>
+                )}
+                {!loginRequired && <p className="cart-account-note">
+                  {customer ? 'La commande apparaîtra dans Mon compte.' :
+                    'Votre compte sera créé à la confirmation pour retrouver vos commandes.'}
+                </p>}
+              </fieldset>
             </form>
           )}
         </div>
@@ -354,7 +395,55 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
   );
 }
 
-export function Tracking({ token, address }) {
+function TrackingProgress({ currentStep, reducedMotion }) {
+  const track = useRef(null);
+  const ember = useRef(null);
+  const previousStep = useRef(currentStep);
+
+  useLayoutEffect(() => {
+    const previous = previousStep.current;
+    previousStep.current = currentStep;
+    if (reducedMotion || previous === currentStep || previous < 0 || currentStep < 0 || !ember.current.animate) return;
+
+    const steps = track.current.querySelectorAll('.tracking-step-icon');
+    const origin = track.current.getBoundingClientRect();
+    const size = ember.current.offsetWidth;
+    function position(step) {
+      const rect = step.getBoundingClientRect();
+      return [rect.left - origin.left + (rect.width - size) / 2, rect.top - origin.top + (rect.height - size) / 2];
+    }
+    const [startX, startY] = position(steps[previous]);
+    const [endX, endY] = position(steps[currentStep]);
+    const animation = ember.current.animate([
+      { transform: `translate(${startX}px, ${startY}px)`, opacity: 0 },
+      { opacity: .8, offset: .23 },
+      { opacity: .78, offset: .72 },
+      { transform: `translate(${endX}px, ${endY}px)`, opacity: 0 },
+    ], { duration: 485, easing: 'ease-in-out' });
+    return () => animation.cancel();
+  }, [currentStep, reducedMotion]);
+
+  return (
+    <div ref={track} className="tracking-motion">
+      <ol className="tracking-progress">
+        {progress.map((step, index) => (
+          <li key={step} className={index === currentStep ? 'current' : index < currentStep ? 'done' : ''}
+            aria-current={index === currentStep ? 'step' : undefined}>
+            <span className="tracking-step-icon" aria-hidden="true">
+              {index < currentStep || (index === currentStep && step === 'collected')
+                ? <Check size={15} />
+                : index === currentStep ? <Clock3 size={15} /> : <span />}
+            </span>
+            <span>{statuses[step]}</span>
+          </li>
+        ))}
+      </ol>
+      <span ref={ember} className="tracking-ember" aria-hidden="true" />
+    </div>
+  );
+}
+
+export function Tracking({ token, address, reducedMotion }) {
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -450,19 +539,7 @@ export function Tracking({ token, address }) {
               {order.status === 'cancelled' ? (
                 <p className="tracking-cancelled" role="status"><X size={17} aria-hidden="true" /> Annulée</p>
               ) : (
-                <ol className="tracking-progress">
-                  {progress.map((step, index) => (
-                    <li key={step} className={index === currentStep ? 'current' : index < currentStep ? 'done' : ''}
-                      aria-current={index === currentStep ? 'step' : undefined}>
-                      <span className="tracking-step-icon">
-                        {index < currentStep || (index === currentStep && step === 'collected')
-                          ? <Check size={15} aria-hidden="true" />
-                          : index === currentStep ? <Clock3 size={15} aria-hidden="true" /> : <span />}
-                      </span>
-                      <span>{statuses[step]}</span>
-                    </li>
-                  ))}
-                </ol>
+                <TrackingProgress key={token} currentStep={currentStep} reducedMotion={reducedMotion} />
               )}
               {order.status !== 'cancelled' && <PickupDetails address={order.address || address} />}
             </section>
