@@ -19,6 +19,10 @@ const menuCategories = [
   { id: 'sides', label: 'Accompagnements', slug: 'accompagnements' },
 ];
 const customCategoryPrefix = 'category:';
+const drinkMenuOrder = new Map(
+  ['Bière', 'Jus Brasseries', 'Autres jus et Malta', 'Eau']
+    .map((name, index) => [catalogLabelKey(name), index]),
+);
 const drinkNameOrder = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
 
 function readMenuCategory() {
@@ -349,7 +353,11 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
     ? custom.id === customCategoryPrefix + catalogLabelKey(product.categoryLabel) && (!drinksView || product.available)
     : !product.categoryLabel && (product.category === 'side') === (activeView === 'sides'));
   if (drinksView) {
-    products.sort((first, second) => drinkNameOrder.compare(first.name, second.name));
+    products.sort((first, second) => {
+      const firstRank = drinkMenuOrder.get(catalogLabelKey(first.name)) ?? drinkMenuOrder.size;
+      const secondRank = drinkMenuOrder.get(catalogLabelKey(second.name)) ?? drinkMenuOrder.size;
+      return firstRank - secondRank || drinkNameOrder.compare(first.name, second.name);
+    });
   }
   const emptyMessage = activeView === 'sides'
     ? 'Aucun accompagnement au menu pour le moment.' : 'Aucun produit au menu pour le moment.';
