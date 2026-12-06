@@ -458,7 +458,7 @@ function Footer({ address, team, shopping, onSelect }) {
       </div>
       <div className="layout footer-bottom">
         <small>© {new Date().getFullYear()} Lilou Grill. Tous droits réservés.</small>
-        <a href="/equipe" aria-current={team ? 'page' : undefined}>Espace équipe</a>
+        {team && <a href="/equipe" aria-current="page">Espace équipe</a>}
       </div>
     </footer>
   );
