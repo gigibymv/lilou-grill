@@ -106,16 +106,24 @@ img { display: block; max-width: 100%; }
 }
 
 .brand {
+  --brand-ink: #000;
   display: inline-flex;
   align-items: center;
-  width: clamp(106px, 11vw, 140px);
+  width: clamp(96px, 11vw, 132px);
   min-height: 44px;
-  padding: 4px 7px;
-  border-radius: 7px;
+  padding-block: 4px;
+  color: var(--brand-ink);
 }
 
 .brand-mark { display: block; width: 100%; height: auto; }
-body:has(.shop) .brand:not(:focus-visible) { background: var(--cream); }
+body:has(.shop) .brand { --brand-ink: #fff; }
+
+a.brand:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+  background: transparent;
+  color: var(--brand-ink);
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .brand-mark[data-words-enter] .brand-word { animation: brand-word-in 340ms cubic-bezier(.23, 1, .32, 1) backwards; }
@@ -347,7 +355,7 @@ body:has(.shop) .site-footer { background: #222d24; }
   padding-block: clamp(20px, 4vw, 36px) max(20px, env(safe-area-inset-bottom));
 }
 
-.footer-inner .brand { width: 102px; }
+.footer-inner .brand { width: 92px; }
 .footer-team {
   display: inline-flex;
   align-items: center;
@@ -450,7 +458,7 @@ body:has(.shop) .header-inner { border-color: transparent; }
 @media (forced-colors: active) {
   :is(a, button, input, select, summary, textarea):focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .hero-specialties li span { color: CanvasText !important; }
-  .brand { forced-color-adjust: none; background: var(--cream); }
+  .brand, body:has(.shop) .brand { --brand-ink: CanvasText; forced-color-adjust: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
