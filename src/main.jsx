@@ -195,7 +195,7 @@ function Showcase({ onSelect, address }) {
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-intro">
         <div className="hero-copy">
-          <h1 id="hero-title">Grillades inoubliables</h1>
+          <h1 id="hero-title">Le vrai goût de la braise</h1>
           <HeroSpecialties />
         </div>
         <div className="hero-order">
