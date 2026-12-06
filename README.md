@@ -29,7 +29,7 @@ Avec `DEMO=true`, définissez `ORANGE_MONEY_NUMBER="+237 000 000 000"` pour essa
 
 Le catalogue, les commandes et les comptes sont enregistrés dans SQLite. Choisissez un `DB_PATH` distinct de celui de la démo sur un volume persistant et sauvegardé. Le chemin par défaut est `data/lilou.sqlite`.
 
-Une nouvelle base en mode réel démarre avec un menu vide. Dans l’espace équipe, ajoutez des plats ou des accompagnements, leurs portions et leurs prix en F CFA. Vous pouvez choisir une photo depuis votre appareil ou renseigner le lien direct d’une image. L’application compresse les photos choisies sur l’appareil et les enregistre avec le produit dans SQLite ou D1.
+Une nouvelle base en mode réel démarre avec un menu vide. Dans l’espace équipe, ajoutez des plats ou des accompagnements, leurs portions et leurs prix en F CFA. Vous pouvez choisir une photo depuis votre appareil. L’application compresse la photo et l’enregistre avec le produit dans SQLite ou D1.
 
 ## Cloudflare Workers Free et D1
 

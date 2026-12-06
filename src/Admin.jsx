@@ -243,7 +243,6 @@ function ProductForm({ product, onClose, onSave }) {
 
   function change(event) {
     const { name, type, checked, value } = event.target;
-    if (name === 'image' && photo) clearUpload();
     setValues((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }));
   }
 
@@ -326,13 +325,6 @@ function ProductForm({ product, onClose, onSave }) {
               }}>Retirer la photo</button>
             </div>
           )}
-          <details>
-            <summary>Utiliser un lien</summary>
-            <label>Adresse de la photo
-              <input name="image" value={values.image} onChange={change} disabled={busy}
-                maxLength={2000} placeholder="https://…" />
-            </label>
-          </details>
         </div>
         <label>Prix habituel (XOF)
           <input name="price" type="number" value={values.price} onChange={change} required min={1} max={10000000} step={1} />

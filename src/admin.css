@@ -396,14 +396,6 @@
   min-width: 0;
 }
 
-.lg-admin-photo summary {
-  width: fit-content;
-  padding-block: 11px;
-  color: var(--admin-accent-dark);
-  font-size: .875rem;
-  cursor: pointer;
-}
-
 .lg-admin-photo-picker > .lg-admin-secondary {
   width: fit-content;
   cursor: pointer;
