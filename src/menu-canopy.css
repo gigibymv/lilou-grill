@@ -234,12 +234,14 @@
 .menu-canopy .product-quantity[data-selected] .action-button {
   --button-face: transparent;
   --button-stroke: transparent;
-  --button-hover: var(--canopy-focus);
-  --button-pressed: #d6c69b;
   --button-ink: var(--canopy-ink);
 }
 
 .product-quantity .action-button {
+  --button-hover: var(--button-face);
+  --button-pressed: var(--button-face);
+  --button-focus-face: var(--button-face);
+  --button-focus-ink: var(--button-ink);
   display: grid;
   flex-shrink: 0;
   width: 44px;
