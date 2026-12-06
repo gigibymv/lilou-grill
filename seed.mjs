@@ -55,7 +55,32 @@ export const legacyDemoProductsSnapshot = [
   },
 ].map((product) => ({ ...product, image: `/images/${product.id}.webp` }))
 
-export const demoProducts = [
+export const demoSides = [
+  {
+    id: 'baton-de-manioc',
+    name: 'Bâton de manioc',
+    description: '',
+    portion: '1 bâton',
+    image: '',
+    price: 500,
+    promoPrice: null,
+    available: true,
+    category: 'side',
+  },
+  {
+    id: 'frites-de-pommes-de-terre',
+    name: 'Frites de pommes de terre',
+    description: '',
+    portion: '1 portion',
+    image: '',
+    price: 1000,
+    promoPrice: null,
+    available: true,
+    category: 'side',
+  },
+]
+
+const demoMains = [
   {
     id: 'maquereau-braise',
     name: 'Maquereau braisé',
@@ -92,4 +117,6 @@ export const demoProducts = [
     promoPrice: 3000,
     available: true,
   },
-].map((product) => ({ ...product, image: `/images/${product.id}.webp` }))
+].map((product) => ({ ...product, image: `/images/${product.id}.webp`, category: 'main' }))
+
+export const demoProducts = [...demoMains, ...demoSides]

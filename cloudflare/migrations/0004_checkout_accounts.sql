@@ -1,0 +1,2 @@
+ALTER TABLE customers ADD COLUMN hasPassword INTEGER NOT NULL DEFAULT 1 CHECK (hasPassword IN (0, 1));
+ALTER TABLE orders ADD COLUMN phone TEXT;

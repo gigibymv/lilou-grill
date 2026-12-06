@@ -6,10 +6,7 @@
   --admin-surface: var(--paper);
   --admin-border: var(--line);
   --admin-soft: var(--surface);
-  width: min(100% - 40px, 1120px);
-  min-height: 66vh;
-  margin-inline: auto;
-  padding-block: clamp(32px, 6vw, 72px);
+  padding-block: clamp(24px, 5vw, 56px) clamp(42px, 7vw, 80px);
   color: var(--admin-ink);
 }
 
@@ -20,16 +17,11 @@
   margin: 0;
 }
 
-.lg-admin h1,
 .lg-admin h2 {
   font-family: var(--display);
   letter-spacing: -.032em;
   font-weight: 665;
   line-height: 1.05;
-}
-
-.lg-admin h1 {
-  font-size: clamp(2.15rem, 5vw, 3.7rem);
 }
 
 .lg-admin h2 {
@@ -40,7 +32,7 @@
   line-height: 1.2;
 }
 
-.lg-admin button {
+.lg-admin :where(button:not(.action-button)) {
   font: inherit;
   cursor: pointer;
 }
@@ -50,76 +42,25 @@
   opacity: .56;
 }
 
-.lg-admin button.lg-admin-primary,
-.lg-admin button.lg-admin-secondary,
-.lg-admin button.lg-admin-danger,
-.lg-admin button.lg-admin-icon-button {
+.lg-admin .action-button { font-size: .875rem; }
+
+.lg-admin-icon-button {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 9px 14px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  font-size: .875rem;
-  font-weight: 620;
-  line-height: 1.2;
-}
-
-.lg-admin button.lg-admin-primary {
-  background: var(--admin-accent);
-  color: white;
-}
-
-.lg-admin button.lg-admin-primary:not(:disabled):hover {
-  background: var(--admin-accent-dark);
-}
-
-.lg-admin button.lg-admin-secondary,
-.lg-admin button.lg-admin-icon-button {
-  border-color: var(--admin-border);
+  width: 44px;
+  padding: 0;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-control);
   background: var(--admin-surface);
   color: var(--admin-ink);
 }
 
-.lg-admin button.lg-admin-icon-button {
-  width: 44px;
-  padding: 0;
-}
-
-.lg-admin button:is(.lg-admin-secondary, .lg-admin-icon-button):not(:disabled):hover {
-  background: var(--soft);
-  color: var(--admin-accent-dark);
-}
-
-.lg-admin button.lg-admin-danger {
-  background: #8e2b24;
-  color: white;
-}
-
-.lg-admin button.lg-admin-danger:not(:disabled):hover {
-  background: #6e211b;
-}
-
-.lg-admin :is(button, input:not([type="checkbox"]), textarea):focus-visible {
-  background: var(--focus);
-  color: var(--ink);
-  border-color: transparent;
-}
-
 .lg-admin-login {
   display: grid;
-  width: min(100%, 410px);
-  gap: 23px;
-  margin: 22px auto;
-  padding: clamp(24px, 6vw, 40px);
-  border-radius: var(--radius-card);
-  background: var(--admin-soft);
-}
-
-.lg-admin-login h1 {
-  font-size: clamp(2rem, 6vw, 2.7rem);
+  width: min(100%, 29rem);
+  gap: 20px;
 }
 
 .lg-admin-login form {
@@ -137,13 +78,14 @@
   font-weight: 700;
 }
 
-.lg-admin input:not([type="checkbox"]),
+.lg-admin input:not([type="checkbox"], [type="file"]),
+.lg-admin select,
 .lg-admin textarea {
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid var(--admin-border);
+  border: 1px solid #829485;
   border-radius: var(--radius-field);
   background: var(--admin-surface);
   color: var(--admin-ink);
@@ -154,6 +96,12 @@
 
 .lg-admin textarea {
   resize: vertical;
+}
+
+.lg-admin :is(input:not([type="checkbox"]), select, textarea):focus-visible {
+  background: var(--focus);
+  color: var(--ink);
+  border-color: var(--forest);
 }
 
 .lg-admin .lg-admin-error {
@@ -177,18 +125,15 @@
 }
 
 .lg-admin-navigation {
-  padding-bottom: 12px;
-  margin-bottom: 28px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--admin-border);
 }
 
 .lg-admin-navigation nav,
 .lg-admin-toggle {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--admin-soft);
+  gap: 4px 16px;
 }
 
 .lg-admin-navigation nav button,
@@ -197,9 +142,8 @@
   min-height: 44px;
   align-items: center;
   gap: 8px;
-  padding: 7px 11px;
+  padding: 7px 0;
   border: 0;
-  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--admin-muted);
   font-size: .875rem;
@@ -208,8 +152,15 @@
 
 .lg-admin-navigation nav button[aria-current="page"],
 .lg-admin-toggle button[aria-pressed="true"] {
-  background: var(--admin-surface);
   color: var(--admin-accent-dark);
+  text-decoration: underline;
+  text-decoration-color: var(--admin-accent);
+  text-underline-offset: .35em;
+}
+
+.lg-admin :is(nav, .lg-admin-toggle) button:focus-visible {
+  background: var(--focus);
+  color: var(--ink);
 }
 
 .lg-admin-section-heading {
@@ -218,14 +169,11 @@
 
 .lg-admin-empty {
   display: grid;
-  min-height: 190px;
-  place-content: center;
-  justify-items: center;
-  gap: 9px;
-  border-radius: var(--radius-card);
-  background: var(--admin-soft);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding-block: 16px;
   color: var(--admin-muted);
-  text-align: center;
 }
 
 .lg-admin-empty svg {
@@ -241,9 +189,8 @@
 
 .lg-admin-order,
 .lg-admin-product-form {
-  padding: clamp(15px, 3vw, 22px);
-  border-radius: var(--radius-card);
-  background: var(--admin-soft);
+  padding-block: 12px 16px;
+  border-top: 1px solid var(--admin-border);
   overflow-wrap: anywhere;
 }
 
@@ -260,6 +207,16 @@
   font-size: 1.04rem;
 }
 
+.lg-admin-order-phone {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  color: var(--admin-accent-dark);
+  font-size: .85rem;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
 .lg-admin-order-heading p,
 .lg-admin-order-items small,
 .lg-admin-product small {
@@ -271,8 +228,6 @@
   display: inline-flex;
   width: fit-content;
   align-items: center;
-  padding: 5px 9px;
-  background: var(--admin-surface);
   color: var(--admin-ink);
   font-size: .82rem;
   font-weight: 700;
@@ -281,18 +236,15 @@
 }
 
 .lg-admin-state-preparing {
-  background: #f8e8d0;
   color: #734717;
 }
 
 .lg-admin-state-ready {
-  background: #e5eee2;
   color: #395837;
 }
 
 .lg-admin-state-cancelled {
-  background: #f3e7e3;
-  color: #75473f;
+  color: #8a3124;
 }
 
 .lg-admin-order-items,
@@ -346,8 +298,8 @@
 
 .lg-admin-products {
   display: grid;
-  gap: 8px;
   margin: 0;
+  border-top: 1px solid var(--admin-border);
 }
 
 .lg-admin-product {
@@ -355,10 +307,8 @@
   grid-template-columns: 56px minmax(80px, 1fr) minmax(95px, 135px) minmax(88px, 135px) auto;
   align-items: center;
   gap: clamp(8px, 2vw, 16px);
-  padding: 12px 15px;
-  border: 1px solid var(--admin-border);
-  border-radius: 12px;
-  background: var(--admin-surface);
+  padding-block: 12px;
+  border-bottom: 1px solid var(--admin-border);
   font-size: .9rem;
   overflow-wrap: anywhere;
 }
@@ -369,7 +319,7 @@
   height: 50px;
   overflow: hidden;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius-field);
   background: var(--admin-soft);
   color: var(--admin-muted);
 }
@@ -413,15 +363,69 @@
   grid-column: 1 / -1;
 }
 
-@media (max-width: 540px) {
-  .lg-admin {
-    width: calc(100% - 28px);
-  }
+.lg-admin-photo {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
 
+.lg-admin-photo summary {
+  width: fit-content;
+  padding-block: 11px;
+  color: var(--admin-accent-dark);
+  font-size: .875rem;
+  cursor: pointer;
+}
+
+.lg-admin-photo-picker > .lg-admin-secondary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.lg-admin-photo-picker { position: relative; }
+
+.lg-admin-photo-picker:has(input:focus-visible) > .lg-admin-secondary {
+  background: var(--focus);
+  color: var(--ink);
+}
+
+.lg-admin-photo-picker:has(input:disabled) > .lg-admin-secondary {
+  cursor: default;
+  opacity: .56;
+}
+
+@media (forced-colors: active) {
+  .lg-admin-photo-picker:has(input:focus-visible) > .lg-admin-secondary {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.lg-admin-photo-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lg-admin-photo-preview .lg-admin-product-image {
+  width: 84px;
+  height: 70px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lg-admin-icon-button:not(:disabled, :focus-visible):hover {
+    background: var(--admin-soft);
+  }
+  .lg-admin :is(nav, .lg-admin-toggle) button:hover {
+    text-decoration: underline;
+    text-underline-offset: .35em;
+  }
+}
+
+@media (max-width: 540px) {
   .lg-admin-product {
     grid-template-columns: 50px 1fr auto;
     gap: 6px 9px;
-    padding: 9px;
   }
 
   .lg-admin-product-image {

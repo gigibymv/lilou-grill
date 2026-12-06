@@ -14,7 +14,7 @@ npm start
 
 Ouvrez le menu sur `http://localhost:3000/`. Les photos, les portions et les prix sont indicatifs.
 
-- `/mon-compte` affiche les commandes passées après connexion. On peut y ajouter une commande passée sans compte en collant le lien de suivi. La démo ne gère ni l’envoi d’e-mails ni la réinitialisation du mot de passe.
+- À la confirmation d’une commande, le nom complet et le numéro de téléphone permettent de créer un compte et d’y enregistrer la commande. Le statut de chaque commande se met à jour dans `/mon-compte`. Le client peut définir un mot de passe pour se reconnecter sur un autre appareil.
 - `/equipe` permet de modifier le menu et de traiter les commandes. Le mot de passe de démo est `LilouDemo2026!`.
 
 Pour modifier l’interface avec rechargement automatique, laissez le serveur tourner et lancez `npm run dev` dans un second terminal. Vite transmet par défaut les appels API au port 3000. Pour utiliser un autre port, réglez `VITE_API_TARGET`. Lancez `npm test` pour vérifier l’API.
@@ -25,4 +25,23 @@ Définissez `DEMO=false`, `ADMIN_PASSWORD` (12 caractères minimum) et `PICKUP_A
 
 Le catalogue, les commandes et les comptes sont enregistrés dans SQLite. Choisissez un `DB_PATH` distinct de celui de la démo sur un volume persistant et sauvegardé. Le chemin par défaut est `data/lilou.sqlite`.
 
-Une nouvelle base en mode réel démarre avec un menu vide. Ajoutez les plats, les portions et les prix en F CFA dans l’espace équipe. Pour les photos, utilisez une URL ou le chemin d’une image incluse dans `public/images`.
+Une nouvelle base en mode réel démarre avec un menu vide. Dans l’espace équipe, ajoutez des plats ou des accompagnements, leurs portions et leurs prix en F CFA. Vous pouvez choisir une photo depuis votre appareil ou renseigner le lien direct d’une image. L’application compresse les photos choisies sur l’appareil et les enregistre avec le produit dans SQLite ou D1.
+
+## Cloudflare Workers Free et D1
+
+Le Worker sert l’interface et l’API. D1 stocke les commandes et les comptes. Un Durable Object effectue le hachage des mots de passe avec les mêmes paramètres que le serveur Node et limite les tentatives de connexion.
+
+Pour tester localement, mettez un mot de passe de test dans `.dev.vars` sous le nom `ADMIN_PASSWORD`, puis lancez ces commandes. Le Worker accepte 6 caractères minimum quand `DEMO=true`. Hors démonstration, utilisez au moins 12 caractères.
+
+```sh
+npm ci
+npm run build
+npx wrangler d1 migrations apply DB --local
+node cloudflare/demo-sql.mjs > /tmp/lilou-demo.sql
+npx wrangler d1 execute DB --local --file /tmp/lilou-demo.sql
+npm run cloudflare:dev
+```
+
+Pour vérifier une base de démonstration locale, lancez `npm run cloudflare:smoke` avec `LILOU_WORKER_URL=http://localhost:8787` et `LILOU_LOCAL_ADMIN_PASSWORD` réglé sur le mot de passe de test. Le script crée des commandes et des comptes de test.
+
+Pour le déploiement, associez `DB` à une base D1 de votre compte et appliquez la migration avec `npx wrangler d1 migrations apply DB --remote`. En mode démo, importez le menu d’exemple avec `npx wrangler d1 execute DB --remote --file /tmp/lilou-demo.sql`. Configurez `ADMIN_PASSWORD` comme secret Cloudflare et renseignez `PICKUP_ADDRESS` avant de passer `DEMO` à `false`. Une nouvelle base D1 démarre sans commandes ni comptes.

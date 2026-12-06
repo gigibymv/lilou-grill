@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
+import { hashPassword } from './api-shared.mjs'
 import { createApp } from './server.mjs'
 import { demoProducts, legacyDemoProductsSnapshot } from './seed.mjs'
 
@@ -139,12 +140,60 @@ test('team can manage a persistent order and edit the catalog without repricing 
 
 const customerPassword = 'ma-phrase-pour-lilou'
 
-async function registerCustomer(app, name, email) {
+test('checkout creates one private account with the first order and prepares a reusable login', async (t) => {
+  const app = await start()
+  t.after(app.stop)
+  const startBrowser = async () => {
+    const result = await app.request('/api/checkout/session')
+    assert.deepEqual(result.body, { customer: null })
+    return result.cookie.split(';')[0]
+  }
+  const cookie = await startBrowser()
+  const another = await startBrowser()
+  const body = { ...checkout(), name: 'Awa Njoya', phone: '699 01 02 03' }
+  const place = (body, cookie) => app.request('/api/checkout', { method: 'POST', body, cookie })
+  assert.equal((await place(body)).body.code, 'checkout_session')
+  const stale = await place({ ...body, items: [{ ...body.items[0], price: 1 }] }, cookie)
+  assert.equal(stale.body.code, 'catalog_changed')
+  assert.deepEqual((await app.request('/api/customer/session', { cookie })).body, { customer: null })
+
+  const submitted = await Promise.all([place(body, cookie), place(body, cookie)])
+  assert.deepEqual(submitted.map(({ status }) => status).sort(), [200, 201])
+  assert.deepEqual(submitted[0].body, submitted[1].body)
+  const { order } = submitted[0].body
+  const profile = { name: 'Awa Njoya', phone: '+237699010203' }
+  assert.deepEqual((await app.request('/api/customer/session', { cookie })).body,
+    { customer: { ...profile, needsPassword: true } })
+  assert.equal((await place(body, another)).body.code, 'request_conflict')
+  assert.equal((await place({ ...body, requestId: randomUUID() }, another)).body.code, 'checkout_account_exists')
+  assert.equal((await app.request('/api/customer/orders', { cookie: another })).status, 401)
+  const tracking = await app.request('/api/orders/' + order.token)
+  assert.equal(tracking.body.order.phone, undefined)
+  assert.equal(tracking.body.order.name, undefined)
+  const staff = await signIn(app)
+  const staffOrders = await app.request('/api/admin/orders', { cookie: staff })
+  assert.equal(staffOrders.body.orders[0].phone, profile.phone)
+
+  const setPassword = (cookie) => app.request('/api/customer/password', {
+    method: 'POST', cookie, body: { password: customerPassword },
+  })
+  assert.equal((await setPassword(another)).status, 401)
+  assert.deepEqual((await setPassword(cookie)).body, { customer: profile })
+  assert.equal((await setPassword(cookie)).status, 409)
+  const login = await app.request('/api/customer/login', {
+    method: 'POST', body: { phone: profile.phone, password: customerPassword },
+  })
+  assert.equal(login.status, 200)
+  const history = await app.request('/api/customer/orders', { cookie: login.cookie.split(';')[0] })
+  assert.deepEqual(history.body.orders, [order])
+})
+
+async function registerCustomer(app, name, phone) {
   const account = await app.request('/api/customer/register', {
-    method: 'POST', body: { name, email, password: customerPassword },
+    method: 'POST', body: { name, phone, password: customerPassword },
   })
   assert.equal(account.status, 201)
-  assert.deepEqual(account.body.customer, { name, email: email.trim().toLowerCase() })
+  assert.deepEqual(account.body.customer, { name, phone: phone.replaceAll(' ', '') })
   assert.match(account.cookie, /^lilou_customer=.*; Path=\/api; HttpOnly; SameSite=Strict/)
   return account.cookie.split(';')[0]
 }
@@ -162,15 +211,15 @@ test('customer history stays private across accounts, browsers and a server rest
     assert.equal((await app.request('/api/customer/orders')).status, 401)
     const staff = await signIn(app)
     assert.equal((await app.request('/api/customer/orders', { cookie: staff })).status, 401)
-    const first = await registerCustomer(app, 'Awa', ' AWA@example.com ')
-    const second = await registerCustomer(app, 'Binta', 'binta@example.com')
+    const first = await registerCustomer(app, 'Awa', '+1 202 555 0142')
+    const second = await registerCustomer(app, 'Binta', '+12025550143')
     assert.equal((await app.request('/api/admin/orders', { cookie: first })).status, 401)
     const duplicate = await app.request('/api/customer/register', {
-      method: 'POST', body: { name: 'Awa', email: 'awa@example.com', password: customerPassword },
+      method: 'POST', body: { name: 'Awa', phone: '001 (202) 555-0142', password: customerPassword },
     })
     assert.equal(duplicate.status, 409)
     const badPassword = await app.request('/api/customer/login', {
-      method: 'POST', body: { email: 'awa@example.com', password: 'incorrect-password' },
+      method: 'POST', body: { identifier: '+12025550142', password: 'incorrect-password' },
     })
     assert.equal(badPassword.status, 401)
 
@@ -205,7 +254,7 @@ test('customer history stays private across accounts, browsers and a server rest
     assert.deepEqual((await app.request(`/api/orders/${guestOrder.token}`)).body, { order: guestOrder })
 
     const login = await app.request('/api/customer/login', {
-      method: 'POST', body: { email: 'awa@example.com', password: customerPassword },
+      method: 'POST', body: { phone: '001 202 555 0142', password: customerPassword },
     })
     assert.equal(login.status, 200)
     otherDeviceCookie = login.cookie.split(';')[0]
@@ -277,10 +326,55 @@ test('an existing SQLite database keeps guest orders and edits through catalog m
     const replay = await demo.request('/api/orders', { method: 'POST', body: submission })
     assert.equal(replay.status, 200)
     assert.deepEqual(replay.body, tracking.body)
-    const cookie = await registerCustomer(demo, 'Awa', 'awa@example.com')
+    const cookie = await registerCustomer(demo, 'Awa', '+12025550142')
     const imported = await demo.request('/api/customer/orders/claim', { method: 'POST', body: { token }, cookie })
     assert.deepEqual(imported.body, tracking.body)
   } finally {
     await demo.stop()
+  }
+})
+
+test('e-mail authentication is disabled without deleting legacy account data', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'lilou-customer-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const dbPath = join(directory, 'orders.sqlite')
+  const initial = await start({ dbPath })
+  await initial.stop()
+
+  const salt = randomBytes(16)
+  const session = randomBytes(32).toString('base64url')
+  const tokenHash = createHash('sha256').update(session).digest('hex')
+  const legacy = new DatabaseSync(dbPath)
+  legacy.exec('ALTER TABLE customers RENAME COLUMN identifier TO email')
+  legacy.prepare('INSERT INTO customers (id, name, email, salt, passwordHash) VALUES (1, ?, ?, ?, ?)')
+    .run('Awa', 'awa@example.test', salt, await hashPassword(customerPassword, salt))
+  legacy.prepare('INSERT INTO customer_sessions VALUES (?, 1, ?)').run(tokenHash, Date.now() + 60_000)
+  legacy.prepare(`INSERT INTO orders (name, token, requestId, requestHash, status, total, items, createdAt, customerId)
+    VALUES ('Awa', ?, ?, ?, 'collected', 3800, '[]', ?, 1)`)
+    .run(randomBytes(24).toString('base64url'), randomUUID(), 'legacy-request', new Date().toISOString())
+  legacy.close()
+
+  const reopened = await start({ dbPath })
+  t.after(reopened.stop)
+  const cookie = `lilou_customer=${session}`
+  assert.deepEqual((await reopened.request('/api/customer/session', { cookie })).body, { customer: null })
+  assert.equal((await reopened.request('/api/customer/orders', { cookie })).status, 401)
+  for (const field of ['email', 'identifier', 'phone']) {
+    const login = await reopened.request('/api/customer/login', {
+      method: 'POST', body: { [field]: 'awa@example.test', password: customerPassword },
+    })
+    assert.equal(login.status, 400)
+    assert.equal(login.cookie, null)
+  }
+  const legacySignup = await reopened.request('/api/customer/register', {
+    method: 'POST', body: { name: 'Awa', email: 'awa@example.test', password: customerPassword },
+  })
+  assert.equal(legacySignup.status, 400)
+  const data = new DatabaseSync(dbPath, { readOnly: true })
+  try {
+    const order = data.prepare('SELECT customers.identifier FROM customers JOIN orders ON customers.id = orders.customerId').get()
+    assert.equal(order.identifier, 'awa@example.test')
+  } finally {
+    data.close()
   }
 })

@@ -20,6 +20,28 @@ export function effectivePrice(product) {
   return product.promoPrice ?? product.price;
 }
 
+export const maxQuantity = 20;
+
+export function portions(count) {
+  return `${count} ${count === 1 ? 'portion' : 'portions'}`;
+}
+
+export function cartSummary(cart, products) {
+  const byId = new Map(products.map((product) => [product.id, product]));
+  const rows = Object.entries(cart).flatMap(([id, quantity]) => {
+    const product = byId.get(id);
+    return product && quantity > 0 ? [{ product, quantity }] : [];
+  });
+  const availableRows = rows.filter(({ product }) => product.available);
+  return {
+    rows,
+    availableRows,
+    count: availableRows.reduce((sum, { quantity }) => sum + quantity, 0),
+    total: availableRows.reduce((sum, { product, quantity }) => sum + effectivePrice(product) * quantity, 0),
+    hasUnavailable: availableRows.length !== Object.keys(cart).length,
+  };
+}
+
 export function discount(product) {
   const percentage = (product.price - product.promoPrice) * 100 / product.price;
   return percentage < 1 ? '< 1 % de remise' : `−${Math.round(percentage)} %`;

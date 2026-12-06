@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, Check, CheckCircle2, CircleAlert, Clipboard, Clock3,
-  MapPin, Minus, Plus, RefreshCw, ShoppingBag, Wallet, X,
+  ArrowLeft, ArrowRight, Check, CircleAlert, Clipboard, Clock3,
+  LoaderCircle, MapPin, Minus, Plus, RefreshCw, ShoppingBag, Wallet, X,
 } from 'lucide-react';
-import { api, effectivePrice, money, portionText, statuses } from './shared.js';
+import { api, effectivePrice, maxQuantity, money, portionText, portions, statuses } from './shared.js';
+import PickupContact from './PickupContact.jsx';
+import PhoneField, { normalizePhoneInput } from './PhoneField.jsx';
 import './checkout.css';
 
-const maxQuantity = 20;
 const submissionKey = 'lilou-checkout-submission';
 const progress = ['received', 'preparing', 'ready', 'collected'];
 
@@ -35,6 +36,27 @@ function rememberSubmission(submission) {
   }
 }
 
+async function checkoutAttempt(payload, previous) {
+  const serialized = JSON.stringify(payload);
+  if (previous?.serialized === serialized) return previous;
+
+  let fingerprint;
+  try {
+    const result = await globalThis.crypto.subtle?.digest('SHA-256', new TextEncoder().encode(serialized));
+    if (result) fingerprint = Array.from(new Uint8Array(result), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    // Keep the request identifier in memory if the browser cannot persist a safe fingerprint.
+  }
+  const saved = previous ?? previousSubmission();
+  if (saved?.requestId && (fingerprint ? saved.fingerprint === fingerprint :
+    !saved.fingerprint && !saved.serialized)) return { ...saved, serialized };
+
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const requestId = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  rememberSubmission({ requestId, fingerprint });
+  return { requestId, serialized, fingerprint };
+}
+
 function PickupDetails({ address }) {
   return (
     <div className="pickup-details">
@@ -42,7 +64,8 @@ function PickupDetails({ address }) {
         <MapPin size={19} aria-hidden="true" />
         <span>
           <strong>Retrait chez Lilou Grill</strong>
-          {address && <span>{address}</span>}
+          {address && <span className="pickup-address">{address}</span>}
+          <PickupContact />
         </span>
       </div>
       <div>
@@ -55,98 +78,102 @@ function PickupDetails({ address }) {
   );
 }
 
-export function CartDrawer({ open, onClose, cart, setCart, products, onCatalogChange, onOrdered, address }) {
+export function CartDrawer({ open, onClose, cart, setCart, products, summary, onQuantity, announcement,
+  opener, fallbackFocus, onCatalogChange, onOrdered, address }) {
   const dialog = useRef(null);
-  const opener = useRef(null);
+  const closeButton = useRef(null);
+  const passwordField = useRef(null);
   const submitting = useRef(false);
-  const attempt = useRef(undefined);
+  const attempt = useRef(null);
   const [name, setName] = useState('');
-  const [notice, setNotice] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [loginRequired, setLoginRequired] = useState(false);
+  const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
   const [customer, setCustomer] = useState(undefined);
-  const rows = Object.entries(cart).flatMap(([id, quantity]) => {
-    const product = products.find((item) => item.id === id);
-    return product && quantity > 0 ? [{ product, quantity }] : [];
-  });
-  const availableRows = rows.filter(({ product }) => product.available);
-  const total = availableRows.reduce((sum, { product, quantity }) => sum + effectivePrice(product) * quantity, 0);
-  const count = availableRows.reduce((sum, { quantity }) => sum + quantity, 0);
-  const hasUnavailable = rows.length !== availableRows.length || rows.length !== Object.keys(cart).length;
+  const { rows, availableRows, count, total, hasUnavailable } = summary;
+  const sides = products.filter((product) => product.category === 'side' && product.available);
 
   useEffect(() => {
     const element = dialog.current;
-    if (open && !element.open) {
-      opener.current = document.activeElement;
-      element.showModal();
-    }
+    if (open && !element.open) element.showModal();
     if (!open && element.open) {
       element.close();
-      if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
+      if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+      else fallbackFocus.current?.focus();
     }
-  }, [open]);
+  }, [open, opener, fallbackFocus]);
 
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    api('/api/customer/session', { signal: controller.signal }).then(({ customer: current }) => {
+    api('/api/checkout/session', { signal: controller.signal }).then(({ customer: current }) => {
       if (controller.signal.aborted) return;
       setCustomer(current);
-      if (current) setName((value) => value || current.name);
+      if (current) {
+        setName((value) => value || current.name);
+        setPhone((value) => value || current.phone);
+        setLoginRequired(false);
+      }
     }).catch(() => {
       if (!controller.signal.aborted) setCustomer(undefined);
     });
     return () => controller.abort();
   }, [open]);
+  useEffect(() => {
+    if (loginRequired) passwordField.current?.focus();
+  }, [loginRequired]);
 
-  function changeQuantity(id, amount) {
-    setCart((current) => {
-      const next = { ...current };
-      const quantity = Math.min(maxQuantity, (current[id] ?? 0) + amount);
-      if (quantity > 0) next[id] = quantity;
-      else delete next[id];
-      return next;
-    });
+  function subtract(product, quantity, event) {
+    if (quantity === 1 && document.activeElement === event.currentTarget) closeButton.current.focus();
+    onQuantity(product.id, -1, event);
   }
 
   function removeUnavailable() {
     setCart((current) => Object.fromEntries(
       Object.entries(current).filter(([id]) => products.some((product) => product.id === id && product.available)),
     ));
-    setNotice('Les articles indisponibles ont été retirés du panier.');
+    setNotice({ text: 'Les articles indisponibles ont été retirés du panier.', role: 'status' });
   }
 
   async function submit(event) {
     event.preventDefault();
-    if (submitting.current || !count || !name.trim() || hasUnavailable) return;
+    if (submitting.current || !count || !name.trim() || !phone.trim() || hasUnavailable) return;
 
     const payload = {
       name: name.trim(),
+      phone: normalizePhoneInput(phone),
       items: availableRows.map(({ product, quantity }) => ({
         id: product.id,
         quantity,
         price: effectivePrice(product),
       })).sort((first, second) => first.id.localeCompare(second.id)),
     };
-    const fingerprint = JSON.stringify(payload);
-    if (attempt.current === undefined) attempt.current = previousSubmission();
-    if (attempt.current?.fingerprint !== fingerprint) {
-      const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
-      const requestId = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-      attempt.current = { fingerprint, requestId };
-      rememberSubmission(attempt.current);
-    }
-
     submitting.current = true;
     setBusy(true);
-    setNotice('');
+    setNotice(null);
     try {
-      const { order } = await api('/api/orders', {
-        method: 'POST',
-        body: { ...payload, requestId: attempt.current.requestId },
+      if (loginRequired) {
+        const { customer: signedIn } = await api('/api/customer/login', { method: 'POST', body: { phone: payload.phone, password } });
+        setCustomer(signedIn);
+        setLoginRequired(false);
+        setPassword('');
+      }
+      attempt.current = await checkoutAttempt(payload, attempt.current);
+      const request = { method: 'POST', body: { ...payload, requestId: attempt.current.requestId } };
+      const { order } = await api('/api/checkout', request).catch(async (error) => {
+        if (error.data?.code !== 'checkout_session') throw error;
+        await api('/api/checkout/session');
+        return api('/api/checkout', request);
       });
+      if (!order?.token) throw new Error('Réponse de commande incomplète.');
       attempt.current = null;
       rememberSubmission(null);
       setName('');
+      setPhone('');
+      setPassword('');
+      setLoginRequired(false);
       onOrdered(order);
     } catch (error) {
       const changedProducts = error.data?.products;
@@ -154,13 +181,16 @@ export function CartDrawer({ open, onClose, cart, setCart, products, onCatalogCh
         const availableIds = new Set(changedProducts.filter((product) => product.available).map((product) => product.id));
         onCatalogChange(changedProducts);
         setCart((current) => Object.fromEntries(Object.entries(current).filter(([id]) => availableIds.has(id))));
-        setNotice('Le menu a changé. Vérifiez les articles et les prix avant de confirmer.');
+        setNotice({ text: 'Le menu a changé. Vérifiez les articles et les prix avant de confirmer.' });
+      } else if (error.data?.code === 'checkout_account_exists') {
+        setLoginRequired(true);
+        setNotice({ text: 'Ce numéro est déjà associé à un compte. Connectez-vous pour continuer.' });
       } else if (error.data?.code === 'request_conflict') {
         attempt.current = null;
         rememberSubmission(null);
-        setNotice('Vérifiez votre panier, puis confirmez à nouveau.');
+        setNotice({ text: 'Vérifiez votre panier, puis confirmez à nouveau.' });
       } else {
-        setNotice(error.data?.error || 'Impossible de joindre Lilou Grill. Vous pouvez réessayer.');
+        setNotice({ text: error.data?.error || 'La confirmation n’a pas pu être vérifiée. Réessayez depuis ce panier.' });
       }
     } finally {
       submitting.current = false;
@@ -193,43 +223,35 @@ export function CartDrawer({ open, onClose, cart, setCart, products, onCatalogCh
         <header className="cart-heading">
           <div>
             <h2 id="cart-title">Mon panier</h2>
-            <p>{count} {count > 1 ? 'portions' : 'portion'}</p>
+            <p>{portions(count)}</p>
           </div>
-          <button className="checkout-icon-button" type="button" onClick={close} disabled={busy} aria-label="Fermer le panier" autoFocus>
+          <button ref={closeButton} className="checkout-icon-button" type="button" onClick={close} disabled={busy} aria-label="Fermer le panier" autoFocus>
             <X size={22} aria-hidden="true" />
           </button>
         </header>
 
         <div className="cart-scroll">
-          {notice && <p className="checkout-notice" role="alert"><CircleAlert size={18} aria-hidden="true" />{notice}</p>}
-          {hasUnavailable && (
-            <div className="checkout-notice" role="status">
-              <CircleAlert size={18} aria-hidden="true" />
-              <span>
-                Certains articles ne sont plus disponibles.{' '}
-                <button className="checkout-inline-button" type="button" onClick={removeUnavailable} disabled={busy}>
-                  Retirer les articles indisponibles
-                </button>
-              </span>
-            </div>
-          )}
+          <span className="sr-only" role="status">{open && announcement}</span>
 
           {rows.length ? (
             <ul className="cart-items">
               {rows.map(({ product, quantity }) => (
-                <li key={product.id} className="cart-item">
-                  <div className="cart-item-photo">
-                    {product.image && <img src={product.image} alt="" referrerPolicy="no-referrer" />}
-                  </div>
+                <li key={product.id} className={product.image ? 'cart-item' : 'cart-item cart-item-no-photo'}>
+                  {product.image && (
+                    <div className="cart-item-photo">
+                      <img src={product.image} alt="" referrerPolicy="no-referrer" />
+                    </div>
+                  )}
                   <div className="cart-item-info">
                     <strong>{product.name}</strong>
                     <span>{product.available ? portionText(product.portion) : 'Indisponible'}</span>
                     <div className="cart-quantity" role="group" aria-label={`Quantité de ${product.name}`}>
-                      <button type="button" onClick={() => changeQuantity(product.id, -1)} disabled={busy} aria-label={`Retirer une portion de ${product.name}`}>
+                      <button type="button" onClick={(event) => subtract(product, quantity, event)} disabled={busy} aria-label={`Retirer une portion de ${product.name}`}>
                         <Minus size={15} aria-hidden="true" />
                       </button>
-                      <span>{quantity}</span>
-                      <button type="button" onClick={() => changeQuantity(product.id, 1)} disabled={busy || !product.available || quantity >= maxQuantity} aria-label={`Ajouter une portion de ${product.name}`}>
+                      <span key={quantity} className="cart-value-change">{quantity}</span>
+                      <button type="button" onClick={(event) => onQuantity(product.id, 1, event)} disabled={busy || !product.available}
+                        aria-disabled={quantity >= maxQuantity || undefined} aria-label={`Ajouter une portion de ${product.name}`}>
                         <Plus size={15} aria-hidden="true" />
                       </button>
                     </div>
@@ -242,30 +264,89 @@ export function CartDrawer({ open, onClose, cart, setCart, products, onCatalogCh
             <div className="cart-empty">
               <ShoppingBag size={32} strokeWidth={1.5} aria-hidden="true" />
               <p>Votre panier est vide.</p>
-              <button className="checkout-secondary" type="button" onClick={close}>Voir le menu</button>
+              <button className="action-button action-button--paper" type="button" onClick={close}>Voir le menu</button>
             </div>
+          )}
+
+          {count > 0 && sides.length > 0 && (
+            <section className="cart-sides" aria-labelledby="cart-sides-title">
+              <h3 id="cart-sides-title">Ajouter un accompagnement</h3>
+              <ul>
+                {sides.map((product) => (
+                  <li key={product.id}>
+                    <span>{product.name}</span>
+                    <strong>{money(effectivePrice(product))}</strong>
+                    <button className="checkout-icon-button checkout-side-add" type="button" aria-label={`Ajouter ${product.name} au panier`}
+                      onClick={(event) => onQuantity(product.id, 1, event)} disabled={busy}
+                      aria-disabled={(cart[product.id] ?? 0) >= maxQuantity || undefined}>
+                      <Plus size={18} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
 
           {count > 0 && (
             <form className="cart-form" id="cart-order-form" onSubmit={submit}>
               <PickupDetails address={address} />
-              <label htmlFor="pickup-name">Prénom pour le retrait</label>
-              <input id="pickup-name" name="name" autoComplete="given-name" maxLength={60} required
-                placeholder="Votre prénom" value={name} disabled={busy} onChange={(event) => setName(event.target.value)} />
-              {customer && <p className="cart-account-note">Cette commande sera ajoutée à votre compte.</p>}
-              {customer === null && <p className="cart-account-note">
-                <a href="/mon-compte">Connectez-vous</a> pour conserver cette commande dans votre compte.
+              <label htmlFor="pickup-name">Nom et prénom</label>
+              <input id="pickup-name" name="name" autoComplete="name" maxLength={100} required
+                value={name} disabled={busy} onChange={(event) => setName(event.target.value)} />
+              <PhoneField id="pickup-phone" value={phone} disabled={busy} onChange={(value) => {
+                setPhone(value);
+                if (loginRequired) {
+                  setLoginRequired(false);
+                  setPassword('');
+                  setNotice(null);
+                }
+              }} />
+              {loginRequired && (
+                <>
+                  <label htmlFor="pickup-account-password">Mot de passe</label>
+                  <input ref={passwordField} id="pickup-account-password" type="password" autoComplete="current-password"
+                    required maxLength={128} value={password} disabled={busy}
+                    onChange={(event) => setPassword(event.target.value)} />
+                </>
+              )}
+              {!loginRequired && <p className="cart-account-note">
+                {customer ? 'La commande apparaîtra dans Mon compte.' :
+                  'Votre compte sera créé à la confirmation pour retrouver vos commandes.'}
               </p>}
             </form>
           )}
         </div>
 
-        {count > 0 && (
+        {(count > 0 || notice || hasUnavailable) && (
           <footer className="cart-footer">
-            <div className="cart-total"><span>Total</span><strong>{money(total)}</strong></div>
-            <button className="checkout-primary" type="submit" form="cart-order-form" disabled={busy || !name.trim() || hasUnavailable}>
-              {busy ? 'Envoi en cours…' : 'Confirmer la commande'}
-            </button>
+            {notice && (
+              <p className="checkout-notice" role={notice.role ?? 'alert'}>
+                {notice.role === 'status' ? <Check size={19} aria-hidden="true" /> : <CircleAlert size={19} aria-hidden="true" />}
+                {notice.text}
+              </p>
+            )}
+            {hasUnavailable && (
+              <div className="checkout-notice">
+                <CircleAlert size={19} aria-hidden="true" />
+                <div>
+                  <p role="alert">Certains articles ne sont plus disponibles.</p>
+                  <button className="checkout-inline-button" type="button" onClick={removeUnavailable} disabled={busy}>
+                    Retirer les articles indisponibles
+                  </button>
+                </div>
+              </div>
+            )}
+            {count > 0 && (
+              <>
+                <div className="cart-total"><span>Total</span><strong>{money(total)}</strong></div>
+                <button className="checkout-confirm action-button" type="submit" form="cart-order-form"
+                  disabled={busy || !name.trim() || !phone.trim() || (loginRequired && !password) || hasUnavailable}>
+                  {busy ? 'Envoi en cours…' : loginRequired ? 'Se connecter et confirmer' : 'Confirmer la commande'}
+                  {busy ? <LoaderCircle className="checkout-spinner" size={18} aria-hidden="true" /> :
+                    <ArrowRight size={18} aria-hidden="true" />}
+                </button>
+              </>
+            )}
           </footer>
         )}
       </div>
@@ -339,23 +420,20 @@ export function Tracking({ token, address }) {
   const currentStep = order ? progress.indexOf(order.status) : -1;
 
   return (
-    <main id="contenu" className="tracking-page">
+    <main id="contenu" className="layout tracking-page">
       <a className="tracking-back" href="/"><ArrowLeft size={17} aria-hidden="true" /> Retour au menu</a>
       {loading && <p className="tracking-feedback" role="status">Chargement de la commande…</p>}
       {!order && !loading && error && (
         <div className="tracking-card tracking-feedback">
           <p role="alert">{error}</p>
-          <button className="checkout-secondary" type="button" onClick={() => setReload((current) => current + 1)}>Réessayer</button>
+          <button className="action-button action-button--paper" type="button" onClick={() => setReload((current) => current + 1)}>Réessayer</button>
         </div>
       )}
 
       {order && (
         <>
           <header className="tracking-heading">
-            <span className="tracking-heading-icon">
-              {order.status === 'cancelled' ? <CircleAlert size={27} aria-hidden="true" /> : <CheckCircle2 size={27} aria-hidden="true" />}
-            </span>
-            <h1>Commande {order.number}</h1>
+            <h1 className="page-title">Commande {order.number}</h1>
             <p aria-live="polite">{trackingMessages[order.status]}</p>
           </header>
 
@@ -404,10 +482,12 @@ export function Tracking({ token, address }) {
           </div>
 
           <div className="tracking-link">
-            <button className="checkout-secondary" type="button" onClick={copyLink}>
+            <button className="action-button action-button--paper" type="button" onClick={copyLink}>
               <Clipboard size={17} aria-hidden="true" /> Copier le lien de suivi
             </button>
-            <a className="checkout-primary" href={`/mon-compte#commande=${token}`}>Enregistrer dans mon compte</a>
+            <a className="action-button" href={order.inAccount ? '/mon-compte' : `/mon-compte#commande=${token}`}>
+              {order.inAccount ? 'Mes commandes' : 'Enregistrer dans mon compte'}
+            </a>
             <span role="status">{clipboardMessage}</span>
           </div>
         </>

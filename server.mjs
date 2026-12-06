@@ -1,11 +1,15 @@
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createReadStream, mkdirSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, extname, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
-import { demoProducts, legacyDemoProductsSnapshot } from './seed.mjs'
+import { demoProducts, demoSides, legacyDemoProductsSnapshot } from './seed.mjs'
+import {
+  ApiError, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder, formatTrackingOrder, hashPassword,
+  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orderInput, requiredText, transitions, maxProductBodyBytes,
+  productChanges, productFields, productPhotoHeaders, productPhotoRoute, productValues,
+} from './api-shared.mjs'
 
 const workspace = dirname(fileURLToPath(import.meta.url))
 const sessionLength = 8 * 60 * 60 * 1000
@@ -13,17 +17,8 @@ const customerSessionLength = 30 * 24 * 60 * 60 * 1000
 const staffCookie = { name: 'lilou_session', path: '/api/admin' }
 const customerCookie = { name: 'lilou_customer', path: '/api' }
 const loginWindow = 15 * 60 * 1000
-const derivePassword = promisify(scrypt)
-const scryptOptions = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 }
 const dummySalt = randomBytes(16)
 const dummyHash = randomBytes(64)
-const transitions = {
-  received: ['preparing', 'cancelled'],
-  preparing: ['ready', 'cancelled'],
-  ready: ['collected', 'cancelled'],
-  collected: [],
-  cancelled: [],
-}
 const contentTypes = {
   '.avif': 'image/avif',
   '.css': 'text/css; charset=utf-8',
@@ -39,14 +34,6 @@ const contentTypes = {
   '.woff2': 'font/woff2',
 }
 
-class ApiError extends Error {
-  constructor(status, message, details = {}) {
-    super(message)
-    this.status = status
-    this.details = details
-  }
-}
-
 function digest(value) {
   return createHash('sha256').update(value).digest()
 }
@@ -59,7 +46,7 @@ function send(response, status, payload) {
   response.end(JSON.stringify(payload))
 }
 
-async function readJson(request) {
+async function readJson(request, maxBytes = 65536) {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] ?? '')) {
     throw new ApiError(415, 'Le format de la requête est invalide.')
   }
@@ -68,7 +55,7 @@ async function readJson(request) {
   let size = 0
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length
-    if (size > 65536) {
+    if (size > maxBytes) {
       request.resume()
       throw new ApiError(413, 'La requête est trop volumineuse.')
     }
@@ -87,74 +74,6 @@ async function readJson(request) {
   return value
 }
 
-function requiredText(value, label, maximum) {
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > maximum) {
-    throw new ApiError(400, `${label} doit contenir entre 1 et ${maximum} caractères.`)
-  }
-  return value.trim()
-}
-
-function validPrice(value) {
-  return Number.isInteger(value) && value > 0 && value <= 10000000
-}
-
-function validImage(value) {
-  if (/^\/[\w./%+-]+$/.test(value) && !value.startsWith('//')) return true
-  try {
-    const url = new URL(value)
-    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
-  } catch {
-    return false
-  }
-}
-
-function productInput(body) {
-  const { price, promoPrice = null, available } = body
-  const name = requiredText(body.name, 'Le nom', 100)
-  const portion = requiredText(body.portion, 'La portion', 100)
-  const description = typeof body.description === 'string' ? body.description.trim() : ''
-  if (description.length > 400) throw new ApiError(400, 'La description est trop longue.')
-  const image = requiredText(body.image, 'L’adresse de la photo', 2000)
-  if (!validImage(image)) throw new ApiError(400, 'Utilisez une adresse de photo valide.')
-  if (!validPrice(price)) throw new ApiError(400, 'Le prix doit être un montant entier positif en F CFA.')
-  if (promoPrice !== null && (!validPrice(promoPrice) || promoPrice >= price)) {
-    throw new ApiError(400, 'Le prix promotionnel doit être inférieur au prix habituel.')
-  }
-  if (typeof available !== 'boolean') throw new ApiError(400, 'Indiquez la disponibilité du produit.')
-  return { name, portion, description, image, price, promoPrice, available }
-}
-
-function formatProduct(row) {
-  const { id, name, portion, description, image, price, promoPrice, available } = row
-  return {
-    id,
-    name,
-    portion,
-    description,
-    image,
-    price,
-    promoPrice,
-    available: Boolean(available),
-    discount: promoPrice === null ? 0 : Math.round((price - promoPrice) * 100 / price),
-  }
-}
-
-function formatOrder(row, address, withToken = false) {
-  const { id, name, status, total, items, createdAt, token } = row
-  const number = `LG-${String(id).padStart(4, '0')}`
-  return {
-    id,
-    number,
-    name,
-    status,
-    total,
-    items: JSON.parse(items),
-    createdAt,
-    address,
-    ...(withToken ? { token } : {}),
-  }
-}
-
 function seedDemoCatalog(database) {
   const existing = new Map(products(database).map((product) => [product.id, product]))
   const nextIds = new Set(demoProducts.map((product) => product.id))
@@ -162,11 +81,10 @@ function seedDemoCatalog(database) {
     const current = existing.get(old.id)
     return current && !nextIds.has(old.id) && Object.entries(old).every(([key, value]) => current[key] === value)
   })
-  if (existing.size && !retired.length) return
-
   const remove = database.prepare('DELETE FROM products WHERE id = ?')
   for (const product of retired) remove.run(product.id)
-  for (const product of demoProducts) {
+  const seeds = existing.size && !retired.length ? demoSides : demoProducts
+  for (const product of seeds) {
     if (!existing.has(product.id)) insertProduct(database, product)
   }
 }
@@ -206,7 +124,7 @@ function openDatabase(filename, demo) {
     CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
+      identifier TEXT NOT NULL UNIQUE,
       salt BLOB NOT NULL,
       passwordHash BLOB NOT NULL
     );
@@ -220,6 +138,23 @@ function openDatabase(filename, demo) {
     const columns = database.prepare('PRAGMA table_info(orders)').all()
     if (!columns.some(({ name }) => name === 'customerId')) {
       database.exec('ALTER TABLE orders ADD COLUMN customerId INTEGER REFERENCES customers(id)')
+    }
+    if (!columns.some(({ name }) => name === 'phone')) {
+      database.exec('ALTER TABLE orders ADD COLUMN phone TEXT')
+    }
+    const customerColumns = database.prepare('PRAGMA table_info(customers)').all()
+    if (customerColumns.some(({ name }) => name === 'email')) {
+      database.exec('ALTER TABLE customers RENAME COLUMN email TO identifier')
+    }
+    if (!customerColumns.some(({ name }) => name === 'hasPassword')) {
+      database.exec('ALTER TABLE customers ADD COLUMN hasPassword INTEGER NOT NULL DEFAULT 1 CHECK (hasPassword IN (0, 1))')
+    }
+    const productColumns = database.prepare('PRAGMA table_info(products)').all()
+    if (!productColumns.some(({ name }) => name === 'category')) {
+      database.exec("ALTER TABLE products ADD COLUMN category TEXT NOT NULL DEFAULT 'main' CHECK (category IN ('main', 'side'))")
+    }
+    if (!productColumns.some(({ name }) => name === 'photo')) {
+      database.exec('ALTER TABLE products ADD COLUMN photo TEXT')
     }
     database.exec('CREATE INDEX IF NOT EXISTS order_customer_history ON orders (customerId, id DESC)')
     if (demo) seedDemoCatalog(database)
@@ -240,45 +175,25 @@ function transaction(database, action) {
 }
 
 function insertProduct(database, product) {
-  const { id, name, portion, description, image, price, promoPrice, available } = product
   database.prepare(`
-    INSERT INTO products (id, name, portion, description, image, price, promoPrice, available)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, name, portion, description, image, price, promoPrice, Number(available))
+    INSERT INTO products (${productFields}, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(product.id, ...productValues(product), product.photo ?? null)
 }
 
 function products(database) {
-  return database.prepare('SELECT * FROM products ORDER BY rowid').all().map(formatProduct)
+  return database.prepare(`SELECT ${productFields} FROM products ORDER BY rowid`).all().map(formatProduct)
 }
 
-function orderInput(body) {
-  const { name, requestId, items } = body
-  if (typeof requestId !== 'string' || !/^[\w-]{16,100}$/.test(requestId)) {
-    throw new ApiError(400, 'La référence de la demande est invalide.')
-  }
-  if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
-    throw new ApiError(400, 'Ajoutez de 1 à 50 produits différents à votre panier.')
-  }
-
-  const seen = new Set()
-  const lines = items.map((item) => {
-    const { id, quantity, price } = item ?? {}
-    if (typeof id !== 'string' || id.length > 100 || seen.has(id) ||
-        !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || !validPrice(price)) {
-      throw new ApiError(400, 'Vérifiez les produits et les quantités du panier.')
-    }
-    seen.add(id)
-    return { id, quantity, price }
-  })
-  return { name: requiredText(name, 'Le prénom', 60), requestId, lines }
-}
-
-function createOrder(database, body, address, customer) {
+function createOrder(database, body, address, customer, checkout = {}) {
   const { name, requestId, lines } = orderInput({ ...body, name: body.name ?? customer?.name })
-  const customerId = customer?.id ?? null
+  const { phone = null, sessionHash } = checkout
   const sorted = [...lines].sort((a, b) => a.id.localeCompare(b.id))
-  const requestHash = digest(JSON.stringify({ name, sorted })).toString('hex')
+  const requestHash = digest(JSON.stringify({ name, sorted, ...(phone && { phone }) })).toString('hex')
   return transaction(database, () => {
+    const currentSession = sessionHash && database.prepare(
+      'SELECT customerId FROM customer_sessions WHERE tokenHash = ? AND expiresAt > ?',
+    ).get(sessionHash, Date.now())
+    let customerId = customer?.id ?? currentSession?.customerId ?? null
     const existing = database.prepare('SELECT * FROM orders WHERE requestId = ?').get(requestId)
     if (existing) {
       if (existing.requestHash !== requestHash || existing.customerId !== customerId) {
@@ -287,7 +202,10 @@ function createOrder(database, body, address, customer) {
       return { order: formatOrder(existing, address, true), status: 200 }
     }
 
-    const getProduct = database.prepare('SELECT * FROM products WHERE id = ?')
+    if (sessionHash && !customerId && database.prepare('SELECT 1 FROM customers WHERE identifier = ?').get(phone)) {
+      throw new ApiError(409, checkoutAccountExists, { code: 'checkout_account_exists' })
+    }
+    const getProduct = database.prepare('SELECT name, portion, price, promoPrice, available FROM products WHERE id = ?')
     const snapshots = lines.map(({ id, quantity, price }) => {
       const product = getProduct.get(id)
       if (!product?.available || (product.promoPrice ?? product.price) !== price) {
@@ -302,10 +220,21 @@ function createOrder(database, body, address, customer) {
     const token = randomBytes(24).toString('base64url')
     const items = JSON.stringify(snapshots)
     const createdAt = new Date().toISOString()
+    if (sessionHash && !customerId) {
+      const nextCustomer = database.prepare(`
+        INSERT INTO customers (name, identifier, salt, passwordHash, hasPassword)
+        VALUES (?, ?, randomblob(16), randomblob(64), 0) RETURNING id
+      `).get(name, phone)
+      customerId = nextCustomer.id
+      database.prepare(`
+        INSERT INTO customer_sessions (tokenHash, customerId, expiresAt) VALUES (?, ?, ?)
+        ON CONFLICT(tokenHash) DO UPDATE SET customerId = excluded.customerId, expiresAt = excluded.expiresAt
+      `).run(sessionHash, customerId, Date.now() + customerSessionLength)
+    }
     const result = database.prepare(`
-      INSERT INTO orders (name, token, requestId, requestHash, status, total, items, createdAt, customerId)
-      VALUES (?, ?, ?, ?, 'received', ?, ?, ?, ?)
-    `).run(name, token, requestId, requestHash, total, items, createdAt, customerId)
+      INSERT INTO orders (name, token, requestId, requestHash, status, total, items, createdAt, customerId, phone)
+      VALUES (?, ?, ?, ?, 'received', ?, ?, ?, ?, ?)
+    `).run(name, token, requestId, requestHash, total, items, createdAt, customerId, phone)
     const row = { id: result.lastInsertRowid, name, token, status: 'received', total, items, createdAt }
     return { order: formatOrder(row, address, true), status: 201 }
   })
@@ -337,7 +266,7 @@ function updateOrder(database, id, status, address) {
       }
       database.prepare('UPDATE orders SET status = ? WHERE id = ?').run(status, id)
     }
-    return formatOrder({ ...row, status }, address)
+    return formatStaffOrder({ ...row, status }, address)
   })
 }
 
@@ -354,20 +283,6 @@ function setSessionCookie(request, response, { name, path }, value, maxAge, secu
   response.setHeader('Set-Cookie', `${name}=${value}; ${options}`)
 }
 
-function customerEmail(value) {
-  const email = typeof value === 'string' ? value.trim().toLowerCase() : ''
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new ApiError(400, 'Saisissez une adresse e-mail valide.')
-  }
-  return email
-}
-
-function customerProfile(customer) {
-  if (!customer) return null
-  const { name, email } = customer
-  return { name, email }
-}
-
 function customerSessionHash(request) {
   const token = cookieValue(request, customerCookie)
   return token ? digest(token).toString('hex') : null
@@ -377,9 +292,10 @@ function authenticatedCustomer(database, request) {
   const hash = customerSessionHash(request)
   if (!hash) return null
   return database.prepare(`
-    SELECT customers.id, customers.name, customers.email
+    SELECT customers.id, customers.name, customers.identifier, customers.hasPassword
     FROM customers JOIN customer_sessions ON customer_sessions.customerId = customers.id
     WHERE customer_sessions.tokenHash = ? AND customer_sessions.expiresAt > ?
+      AND instr(customers.identifier, '@') = 0
   `).get(hash, Date.now()) ?? null
 }
 
@@ -491,11 +407,11 @@ export function createApp({
 
   async function customerAuth(request, response, registering) {
     const body = await readJson(request)
-    const email = customerEmail(body.email)
-    const name = registering ? requiredText(body.name, 'Le prénom', 60) : null
+    const identifier = customerPhone(body.phone ?? body.identifier)
+    const name = registering ? requiredText(body.name, 'Le nom complet', 100) : null
     const { password } = body
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
-      if (!registering) throw new ApiError(401, 'Adresse e-mail ou mot de passe incorrect.')
+      if (!registering) throw new ApiError(401, invalidCustomerLogin)
       throw new ApiError(400, 'Le mot de passe doit contenir de 8 à 128 caractères.')
     }
     limitCustomerAuth(request, registering)
@@ -504,20 +420,20 @@ export function createApp({
     let token
     if (registering) {
       const salt = randomBytes(16)
-      const hash = await derivePassword(password, salt, 64, scryptOptions)
+      const hash = await hashPassword(password, salt)
       transaction(database, () => {
         customer = database.prepare(`
-          INSERT INTO customers (name, email, salt, passwordHash) VALUES (?, ?, ?, ?)
-          ON CONFLICT(email) DO NOTHING RETURNING id, name, email
-        `).get(name, email, salt, hash)
-        if (!customer) throw new ApiError(409, 'Un compte utilise déjà cette adresse e-mail.')
+          INSERT INTO customers (name, identifier, salt, passwordHash) VALUES (?, ?, ?, ?)
+          ON CONFLICT(identifier) DO NOTHING RETURNING id, name, identifier
+        `).get(name, identifier, salt, hash)
+        if (!customer) throw new ApiError(409, 'Un compte utilise déjà ce numéro de téléphone.')
         token = startCustomerSession(request, customer.id)
       })
     } else {
-      customer = database.prepare('SELECT * FROM customers WHERE email = ?').get(email)
-      const hash = await derivePassword(password, customer?.salt ?? dummySalt, 64, scryptOptions)
-      if (!timingSafeEqual(hash, customer?.passwordHash ?? dummyHash) || !customer) {
-        throw new ApiError(401, 'Adresse e-mail ou mot de passe incorrect.')
+      customer = database.prepare('SELECT * FROM customers WHERE identifier = ?').get(identifier)
+      const hash = await hashPassword(password, customer?.salt ?? dummySalt)
+      if (!timingSafeEqual(hash, customer?.passwordHash ?? dummyHash) || !customer?.hasPassword) {
+        throw new ApiError(401, invalidCustomerLogin)
       }
       token = transaction(database, () => startCustomerSession(request, customer.id))
     }
@@ -542,16 +458,43 @@ export function createApp({
       if (method === 'GET' && pathname === '/api/catalog') {
         return send(response, 200, { products: products(database), address, demo })
       }
-      if (method === 'POST' && pathname === '/api/orders') {
+      const photoRoute = productPhotoRoute.exec(pathname)
+      if (photoRoute && (method === 'GET' || method === 'HEAD')) {
+        const row = database.prepare('SELECT photo FROM products WHERE id = ? AND image = ?').get(photoRoute[1], pathname)
+        if (!row?.photo) throw new ApiError(404, 'Photo introuvable.')
+        response.writeHead(200, productPhotoHeaders)
+        return response.end(method === 'HEAD' ? undefined : Buffer.from(row.photo, 'base64'))
+      }
+      if (method === 'GET' && pathname === '/api/checkout/session') {
+        if (request.headers['sec-fetch-site'] === 'cross-site') throw new ApiError(403, 'Cette requête est refusée.')
+        if (!cookieValue(request, customerCookie)) {
+          setSessionCookie(request, response, customerCookie, randomBytes(32).toString('base64url'),
+            customerSessionLength / 1000, secureCookie)
+        }
+        return send(response, 200, { customer: customerProfile(authenticatedCustomer(database, request)) })
+      }
+      if (method === 'POST' && (pathname === '/api/orders' || pathname === '/api/checkout')) {
         const body = await readJson(request)
-        const { order, status } = createOrder(database, body, address, authenticatedCustomer(database, request))
+        const customer = authenticatedCustomer(database, request)
+        let checkout
+        if (pathname === '/api/checkout') {
+          checkout = { phone: customerPhone(body.phone) }
+          if (!customer) {
+            checkout.sessionHash = customerSessionHash(request)
+            if (!checkout.sessionHash) {
+              throw new ApiError(409, 'Rouvrez le panier pour confirmer la commande.', { code: 'checkout_session' })
+            }
+            limitCustomerAuth(request, true)
+          }
+        }
+        const { order, status } = createOrder(database, body, address, customer, checkout)
         return send(response, status, { order })
       }
       const tracking = /^\/api\/orders\/([\w-]{32})$/.exec(pathname)
       if (method === 'GET' && tracking) {
         const row = database.prepare('SELECT * FROM orders WHERE token = ?').get(tracking[1])
         if (!row) throw new ApiError(404, 'Commande introuvable.')
-        return send(response, 200, { order: formatOrder(row, address, true) })
+        return send(response, 200, { order: formatTrackingOrder(row, address) })
       }
       if (pathname.startsWith('/api/customer/')) {
         if (method === 'POST' && pathname === '/api/customer/register') {
@@ -571,6 +514,22 @@ export function createApp({
           return send(response, 200, { customer: customerProfile(customer) })
         }
         if (!customer) throw new ApiError(401, 'Connectez-vous pour accéder à vos commandes.')
+        if (method === 'POST' && pathname === '/api/customer/password') {
+          if (customer.hasPassword) throw new ApiError(409, 'Un mot de passe est déjà défini.')
+          const body = await readJson(request)
+          const password = newCustomerPassword(body.password)
+          limitCustomerAuth(request, true)
+          const salt = randomBytes(16)
+          const hash = await hashPassword(password, salt)
+          const updated = database.prepare(`
+            UPDATE customers SET salt = ?, passwordHash = ?, hasPassword = 1
+            WHERE id = ? AND hasPassword = 0 AND EXISTS (
+              SELECT 1 FROM customer_sessions WHERE tokenHash = ? AND customerId = customers.id AND expiresAt > ?
+            ) RETURNING id, name, identifier, hasPassword
+          `).get(salt, hash, customer.id, customerSessionHash(request), Date.now())
+          if (!updated) throw new ApiError(409, 'Impossible de définir le mot de passe. Actualisez votre compte.')
+          return send(response, 200, { customer: customerProfile(updated) })
+        }
         if (method === 'GET' && pathname === '/api/customer/orders') {
           const rows = database.prepare('SELECT * FROM orders WHERE customerId = ? ORDER BY id DESC').all(customer.id)
           return send(response, 200, { orders: rows.map((row) => formatOrder(row, address, true)) })
@@ -597,7 +556,7 @@ export function createApp({
           const rows = database.prepare(`
             SELECT * FROM orders ORDER BY (status IN ('collected', 'cancelled')), id DESC
           `).all()
-          return send(response, 200, { orders: rows.map((row) => formatOrder(row, address)) })
+          return send(response, 200, { orders: rows.map((row) => formatStaffOrder(row, address)) })
         }
         const orderRoute = /^\/api\/admin\/orders\/(\d{1,15})$/.exec(pathname)
         if (['PATCH', 'PUT'].includes(method) && orderRoute) {
@@ -608,8 +567,7 @@ export function createApp({
         if (pathname === '/api/admin/products') {
           if (method === 'GET') return send(response, 200, { products: products(database) })
           if (method === 'POST') {
-            const data = productInput(await readJson(request))
-            const product = { ...data, id: randomUUID() }
+            const product = productChanges(await readJson(request, maxProductBodyBytes), randomUUID())
             insertProduct(database, product)
             return send(response, 201, { product: formatProduct(product) })
           }
@@ -617,17 +575,17 @@ export function createApp({
         const productRoute = /^\/api\/admin\/products\/([\w-]+)$/.exec(pathname)
         if (['PATCH', 'PUT'].includes(method) && productRoute) {
           const id = productRoute[1]
-          const patch = await readJson(request)
+          const patch = await readJson(request, maxProductBodyBytes)
           const product = transaction(database, () => {
-            const row = database.prepare('SELECT * FROM products WHERE id = ?').get(id)
+            const row = database.prepare(`SELECT ${productFields} FROM products WHERE id = ?`).get(id)
             if (!row) throw new ApiError(404, 'Produit introuvable.')
-            const next = productInput({ ...formatProduct(row), ...patch })
-            const { name, portion, description, image, price, promoPrice, available } = next
+            const next = productChanges(patch, id, formatProduct(row))
             database.prepare(`
               UPDATE products SET name = ?, portion = ?, description = ?, image = ?,
-              price = ?, promoPrice = ?, available = ? WHERE id = ?
-            `).run(name, portion, description, image, price, promoPrice, Number(available), id)
-            return formatProduct({ ...next, id })
+              price = ?, promoPrice = ?, available = ?, category = ?,
+              photo = CASE WHEN image = ? THEN photo ELSE ? END WHERE id = ?
+            `).run(...productValues(next), next.image, next.photo, id)
+            return formatProduct(next)
           })
           return send(response, 200, { product })
         }

@@ -1,0 +1,81 @@
+:where(.action-button) {
+  --button-face: #2c6148;
+  --button-hover: #326e52;
+  --button-pressed: #234c39;
+  --button-stroke: var(--button-face);
+  --button-ink: #fff8e9;
+  --button-focus-face: #d3e0d0;
+  --button-focus-ink: var(--forest);
+  --button-focus-stroke: #83a088;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 15px;
+  border: 1px solid var(--button-stroke);
+  border-radius: var(--radius-control);
+  background: var(--button-face);
+}
+
+.action-button {
+  color: var(--button-ink);
+  font-weight: 640;
+  line-height: 1.25;
+}
+
+.action-button--gold {
+  --button-face: var(--yellow);
+  --button-hover: #ffe5a6;
+  --button-pressed: #e7c778;
+  --button-ink: var(--ink);
+  --button-focus-face: #795321;
+  --button-focus-ink: var(--cream);
+  --button-focus-stroke: #956b32;
+}
+
+.action-button--paper {
+  --button-face: var(--paper);
+  --button-hover: var(--surface);
+  --button-pressed: #e5e8de;
+  --button-stroke: #bfc5b9;
+  --button-ink: var(--ink);
+  --button-focus-face: #c4d6bd;
+}
+
+.action-button--danger {
+  --button-face: #8e362a;
+  --button-hover: #9f3c2f;
+  --button-pressed: #772d23;
+  --button-focus-face: #f6dcd1;
+  --button-focus-ink: #752e23;
+  --button-focus-stroke: #be8474;
+}
+
+.action-button:is(button, a):focus-visible {
+  outline: none;
+  border-color: var(--button-focus-stroke);
+  background: var(--button-focus-face);
+  color: var(--button-focus-ink);
+  text-decoration: none;
+}
+
+@media (forced-colors: active) {
+  .action-button:is(button, a):focus-visible { outline: 2px solid Highlight; outline-offset: -3px; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .action-button:not(:disabled, [aria-disabled="true"], :focus-visible):hover {
+    background: var(--button-hover);
+  }
+}
+
+.action-button:not(:disabled, [aria-disabled="true"], :focus-visible):active {
+  background: var(--button-pressed);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .action-button {
+    transition: background-color 140ms ease;
+  }
+}

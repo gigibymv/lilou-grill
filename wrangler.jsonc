@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "lilou-grill",
+  "main": "./cloudflare/worker.mjs",
+  "compatibility_date": "2026-12-05",
+  "assets": {
+    "directory": "./dist",
+    "run_worker_first": ["/api", "/api/*"],
+    "not_found_handling": "single-page-application"
+  },
+  "vars": {
+    "DEMO": "true",
+    "PICKUP_ADDRESS": "Avant rue Damas, Yaoundé"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "lilou-grill",
+      "database_id": "b80b0c09-26ae-4ba7-bf1c-26f47c092219",
+      "migrations_dir": "./cloudflare/migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "AUTH", "class_name": "Auth" }
+    ]
+  },
+  "migrations": [
+    { "tag": "auth-v1", "new_sqlite_classes": ["Auth"] }
+  ]
+}

@@ -4,6 +4,7 @@ import {
   LogOut, Pencil, Plus, RefreshCw, X,
 } from 'lucide-react';
 import { api, discount, money, portionText, statuses } from './shared.js';
+import { productPhoto } from './product-photo.js';
 import './admin.css';
 
 const nextStatuses = {
@@ -37,12 +38,12 @@ function Login({ checking, connectionError, onCheck, onLogin }) {
 
   return (
     <section className="lg-admin-login" aria-labelledby="admin-title">
-      <h1 id="admin-title">Espace équipe</h1>
+      <h1 className="page-title" id="admin-title">Espace équipe</h1>
       {checking ? <p role="status">Vérification de la session…</p> : (
         connectionError ? (
           <>
             <p role="alert">{connectionError}</p>
-            <button className="lg-admin-primary" type="button" onClick={onCheck}>Réessayer</button>
+            <button className="lg-admin-primary action-button" type="button" onClick={onCheck}>Réessayer</button>
           </>
         ) : (
           <form onSubmit={submit}>
@@ -50,7 +51,7 @@ function Login({ checking, connectionError, onCheck, onLogin }) {
             <input id="admin-password" type="password" required autoComplete="current-password"
               value={password} onChange={(event) => setPassword(event.target.value)} />
             {error && <p className="lg-admin-error" role="alert">{error}</p>}
-            <button className="lg-admin-primary" disabled={busy} type="submit">
+            <button className="lg-admin-primary action-button" disabled={busy} type="submit">
               {busy ? 'Connexion…' : 'Se connecter'}
             </button>
           </form>
@@ -87,6 +88,7 @@ function OrderCard({ order, onUpdate }) {
           <p>{order.name}, {' '}
             <time dateTime={order.createdAt}>{dateFormatter.format(new Date(order.createdAt))}</time>
           </p>
+          {order.phone && <a className="lg-admin-order-phone" href={`tel:${order.phone}`}>{order.phone}</a>}
         </div>
         <span className={`lg-admin-state lg-admin-state-${order.status}`}>{statuses[order.status]}</span>
       </header>
@@ -106,15 +108,15 @@ function OrderCard({ order, onUpdate }) {
           {cancelling ? (
             <>
               <p>Annuler cette commande ?</p>
-              <button className="lg-admin-secondary" type="button" disabled={busy} onClick={() => setCancelling(false)}>Revenir</button>
-              <button className="lg-admin-danger" type="button" disabled={busy} onClick={() => update('cancelled')}>
+              <button className="lg-admin-secondary action-button action-button--paper" type="button" disabled={busy} onClick={() => setCancelling(false)}>Revenir</button>
+              <button className="lg-admin-danger action-button action-button--danger" type="button" disabled={busy} onClick={() => update('cancelled')}>
                 {busy ? 'Annulation…' : 'Confirmer l’annulation'}
               </button>
             </>
           ) : (
             <>
-              <button className="lg-admin-secondary" type="button" disabled={busy} onClick={() => setCancelling(true)}>Annuler</button>
-              <button className="lg-admin-primary" type="button" disabled={busy} onClick={() => update(next.status)}>
+              <button className="lg-admin-secondary action-button action-button--paper" type="button" disabled={busy} onClick={() => setCancelling(true)}>Annuler</button>
+              <button className="lg-admin-primary action-button" type="button" disabled={busy} onClick={() => update(next.status)}>
                 {busy ? 'Mise à jour…' : next.label}
               </button>
             </>
@@ -153,24 +155,39 @@ function Orders({ orders, onUpdate }) {
   );
 }
 
-const newProduct = { name: '', description: '', image: '', portion: '', price: '', promoPrice: '', available: true };
+const newProduct = { name: '', description: '', image: '', portion: '', price: '', promoPrice: '', available: true, category: 'main' };
 
 function ProductForm({ product, onClose, onSave }) {
   const [values, setValues] = useState(product || newProduct);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [photo, setPhoto] = useState(null);
+  const [preview, setPreview] = useState('');
   const nameField = useRef(null);
+  const photoField = useRef(null);
 
   useEffect(() => { nameField.current?.focus(); }, []);
+  useEffect(() => {
+    const url = photo ? URL.createObjectURL(photo) : '';
+    setPreview(url);
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [photo]);
 
   function change(event) {
     const { name, type, checked, value } = event.target;
+    if (name === 'image' && photo) clearUpload();
     setValues((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }));
+  }
+
+  function clearUpload() {
+    setPhoto(null);
+    photoField.current.value = '';
   }
 
   async function submit(event) {
     event.preventDefault();
-    const { name, description, image, portion, price, promoPrice, available } = values;
+    if (busy) return;
+    const { name, description, image, portion, price, promoPrice, available, category } = values;
     if (promoPrice !== '' && promoPrice != null && Number(promoPrice) >= Number(price)) {
       setError('Le prix promotionnel doit être inférieur au prix habituel.');
       return;
@@ -178,6 +195,7 @@ function ProductForm({ product, onClose, onSave }) {
     setBusy(true);
     setError('');
     try {
+      const encoded = photo ? await productPhoto(photo) : null;
       await onSave(product?.id, {
         name: name.trim(),
         description: description.trim(),
@@ -186,6 +204,8 @@ function ProductForm({ product, onClose, onSave }) {
         price: Number(price),
         promoPrice: promoPrice === '' || promoPrice == null ? null : Number(promoPrice),
         available,
+        category,
+        ...(encoded ? { photo: encoded } : {}),
       });
       onClose();
     } catch (failure) {
@@ -202,18 +222,50 @@ function ProductForm({ product, onClose, onSave }) {
           aria-label="Fermer le formulaire"><X size={20} aria-hidden="true" /></button>
       </div>
       <div className="lg-admin-fields">
-        <label>Nom du poisson
+        <label>Nom du produit
           <input ref={nameField} name="name" value={values.name} onChange={change} required maxLength={100} />
         </label>
         <label>Portion
           <input name="portion" value={values.portion} onChange={change} required maxLength={100} placeholder="Ex. 1 portion, 350 g" />
         </label>
+        <label className="lg-admin-field-wide">Catégorie
+          <select name="category" value={values.category || 'main'} onChange={change}>
+            <option value="main">Plat</option>
+            <option value="side">Accompagnement</option>
+          </select>
+        </label>
         <label className="lg-admin-field-wide">Description
           <textarea name="description" value={values.description} onChange={change} maxLength={400} rows={3} />
         </label>
-        <label className="lg-admin-field-wide">Adresse de la photo
-          <input name="image" value={values.image} onChange={change} required maxLength={2000} placeholder="https://…" />
-        </label>
+        <div className="lg-admin-photo lg-admin-field-wide">
+          <label className="lg-admin-photo-picker">
+            <span>Photo du produit</span>
+            <input ref={photoField} className="sr-only" type="file" name="photo" accept="image/*" disabled={busy}
+              onChange={(event) => {
+                setPhoto(event.currentTarget.files[0] ?? null);
+                setError('');
+              }} />
+            <span className="lg-admin-secondary action-button action-button--paper" aria-hidden="true">
+              {photo || values.image ? 'Choisir une autre photo' : 'Choisir une photo'}
+            </span>
+          </label>
+          {(preview || values.image) && (
+            <div className="lg-admin-photo-preview">
+              <ProductImage key={preview || values.image} src={preview || values.image} />
+              <button className="lg-admin-secondary action-button action-button--paper" type="button" disabled={busy} onClick={() => {
+                clearUpload();
+                setValues((current) => ({ ...current, image: '' }));
+              }}>Retirer la photo</button>
+            </div>
+          )}
+          <details>
+            <summary>Utiliser un lien</summary>
+            <label>Adresse de la photo
+              <input name="image" value={values.image} onChange={change} disabled={busy}
+                maxLength={2000} placeholder="https://…" />
+            </label>
+          </details>
+        </div>
         <label>Prix habituel (XOF)
           <input name="price" type="number" value={values.price} onChange={change} required min={1} max={10000000} step={1} />
         </label>
@@ -227,8 +279,8 @@ function ProductForm({ product, onClose, onSave }) {
       </div>
       {error && <p className="lg-admin-error" role="alert">{error}</p>}
       <div className="lg-admin-form-actions">
-        <button className="lg-admin-secondary" type="button" onClick={onClose} disabled={busy}>Annuler</button>
-        <button className="lg-admin-primary" type="submit" disabled={busy}>
+        <button className="lg-admin-secondary action-button action-button--paper" type="button" onClick={onClose} disabled={busy}>Annuler</button>
+        <button className="lg-admin-primary action-button" type="submit" disabled={busy}>
           <Check size={17} aria-hidden="true" /> {busy ? 'Enregistrement…' : 'Enregistrer'}
         </button>
       </div>
@@ -265,7 +317,7 @@ function Products({ products, onSave }) {
     <>
       <div className="lg-admin-section-heading">
         <h2>Catalogue</h2>
-        <button className="lg-admin-primary" type="button" disabled={editor !== null}
+        <button className="lg-admin-primary action-button" type="button" disabled={editor !== null}
           onClick={(event) => startEditing(event, {})}>
           <Plus size={17} aria-hidden="true" /> Ajouter un produit
         </button>
@@ -277,7 +329,10 @@ function Products({ products, onSave }) {
           {products.map((product) => (
             <li key={product.id} className="lg-admin-product">
               <ProductImage key={product.image} src={product.image} />
-              <span className="lg-admin-product-name"><strong>{product.name}</strong><small>{portionText(product.portion)}</small></span>
+              <span className="lg-admin-product-name">
+                <strong>{product.name}</strong>
+                <small>{product.category === 'side' ? 'Accompagnement, ' : ''}{portionText(product.portion)}</small>
+              </span>
               <span className={`lg-admin-state lg-admin-state-${product.available ? 'ready' : 'cancelled'}`}>
                 {product.available ? 'Disponible' : 'Indisponible'}
               </span>
@@ -410,15 +465,15 @@ export default function Admin() {
   const visible = records?.tab === tab ? records.items : null;
 
   return (
-    <main id="contenu" className="lg-admin">
+    <main id="contenu" className="layout lg-admin">
       {session !== 'active' ? (
         <Login checking={session === 'checking'} connectionError={session === 'failed' ? error : ''}
           onCheck={checkSession} onLogin={login} />
       ) : (
         <>
           <header className="lg-admin-heading">
-            <h1>Espace équipe</h1>
-            <button className="lg-admin-secondary" type="button" onClick={logout} disabled={loggingOut}>
+            <h1 className="page-title">Espace équipe</h1>
+            <button className="lg-admin-secondary action-button action-button--paper" type="button" onClick={logout} disabled={loggingOut}>
               <LogOut size={17} aria-hidden="true" /> Se déconnecter
             </button>
           </header>

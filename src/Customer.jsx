@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, ClipboardList, LogOut, RefreshCw } from 'lucide-react';
+import { ArrowRight, LogOut, RefreshCw } from 'lucide-react';
 import { api, money, statuses } from './shared.js';
+import PhoneField, { normalizePhoneInput } from './PhoneField.jsx';
 import './customer.css';
 
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
@@ -19,6 +20,7 @@ function orderToken(value) {
 
 function AccountForm({ onAuthenticated, offeredOrder }) {
   const [registering, setRegistering] = useState(false);
+  const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -26,7 +28,7 @@ function AccountForm({ onAuthenticated, offeredOrder }) {
     event.preventDefault();
     if (busy) return;
     const form = new FormData(event.currentTarget);
-    const body = Object.fromEntries(form);
+    const body = { ...Object.fromEntries(form), phone: normalizePhoneInput(phone) };
     setError('');
     setBusy(true);
     try {
@@ -43,33 +45,36 @@ function AccountForm({ onAuthenticated, offeredOrder }) {
 
   return (
     <section className="customer-auth" aria-labelledby="customer-auth-title">
-      <h2 id="customer-auth-title">{registering ? 'Créer un compte' : 'Se connecter'}</h2>
-      {offeredOrder && <p>Connectez-vous pour ajouter cette commande à votre compte.</p>}
-      <form onSubmit={submit}>
-        {registering && (
+      <div className="customer-auth-intro">
+        <h2 id="customer-auth-title">{registering ? 'Créer un compte' : 'Se connecter'}</h2>
+        {offeredOrder && <p>{registering ? 'Créez un compte pour enregistrer cette commande.' :
+          'Connectez-vous pour ajouter cette commande à votre compte.'}</p>}
+      </div>
+      <div className="customer-auth-fields">
+        <form onSubmit={submit} onChange={error ? () => setError('') : undefined}>
+          {registering && (
+            <div className="customer-field">
+              <label htmlFor="customer-name">Nom et prénom</label>
+              <input id="customer-name" name="name" autoComplete="name" maxLength={100} required />
+            </div>
+          )}
           <div className="customer-field">
-            <label htmlFor="customer-name">Prénom</label>
-            <input id="customer-name" name="name" autoComplete="given-name" maxLength={60} required />
+            <PhoneField id="customer-phone" value={phone} onChange={setPhone} disabled={busy} />
           </div>
-        )}
-        <div className="customer-field">
-          <label htmlFor="customer-email">Adresse e-mail</label>
-          <input id="customer-email" type="email" name="email" autoComplete="email" maxLength={254} required />
-        </div>
-        <div className="customer-field">
-          <label htmlFor="customer-password">Mot de passe</label>
-          <input id="customer-password" key={registering ? 'new' : 'current'} type="password" name="password"
-            autoComplete={registering ? 'new-password' : 'current-password'} maxLength={128}
-            minLength={registering ? 8 : undefined} aria-describedby={registering ? 'customer-password-help' : undefined}
-            required />
-          {registering && <p id="customer-password-help" className="customer-hint">8 caractères minimum.</p>}
-        </div>
-        {error && <p className="customer-error" role="alert">{error}</p>}
-        <button className="customer-primary" disabled={busy} type="submit">
-          {busy ? (registering ? 'Création du compte…' : 'Connexion…') : registering ? 'Créer mon compte' : 'Se connecter'}
-        </button>
-      </form>
-      <div className="customer-auth-alternative">
+          <div className="customer-field">
+            <label htmlFor="customer-password">Mot de passe</label>
+            <input id="customer-password" key={registering ? 'new' : 'current'} type="password" name="password"
+              autoComplete={registering ? 'new-password' : 'current-password'} maxLength={128}
+              minLength={registering ? 8 : undefined} aria-describedby={registering ? 'customer-password-help' : undefined}
+              required />
+            {registering && <p id="customer-password-help" className="customer-hint">8 caractères minimum.</p>}
+          </div>
+          {error && <p className="customer-error" role="alert">{error}</p>}
+          <button className="customer-primary action-button" disabled={busy} type="submit">
+            {busy ? (registering ? 'Création du compte…' : 'Connexion…') : registering ? 'Créer mon compte' : 'Se connecter'}
+            {!busy && <ArrowRight size={17} aria-hidden="true" />}
+          </button>
+        </form>
         <button className="customer-text-action" type="button" disabled={busy} onClick={() => {
           setRegistering(!registering);
           setError('');
@@ -112,7 +117,6 @@ function SaveOrder({ initialToken, onSaved, onExpired }) {
 
   return (
     <section className="customer-save" aria-labelledby="customer-save-title">
-      <ClipboardList size={28} aria-hidden="true" />
       <h2 id="customer-save-title">Enregistrer une commande</h2>
       <p>Ajoutez une commande passée sans compte avec son lien de suivi.</p>
       <form onSubmit={submit}>
@@ -121,11 +125,51 @@ function SaveOrder({ initialToken, onSaved, onExpired }) {
           <input id="customer-order-link" value={value} onChange={(event) => setValue(event.target.value)}
             autoComplete="off" spellCheck={false} maxLength={2048} required />
         </div>
-        <button className="customer-primary" disabled={busy} type="submit">
+        <button className="customer-primary action-button" disabled={busy} type="submit">
           {busy ? 'Enregistrement…' : 'Enregistrer la commande'}
         </button>
         {feedback && <p className={feedback.error ? 'customer-error' : 'customer-feedback'}
           role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
+      </form>
+    </section>
+  );
+}
+
+function AccountPassword({ onSaved }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function save(event) {
+    event.preventDefault();
+    if (busy) return;
+    const password = new FormData(event.currentTarget).get('password');
+    setBusy(true);
+    setError('');
+    try {
+      const { customer } = await api('/api/customer/password', { method: 'POST', body: { password } });
+      onSaved(customer);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="customer-save" aria-labelledby="customer-access-title">
+      <h2 id="customer-access-title">Définir un mot de passe</h2>
+      <p>Pour retrouver votre compte sur un autre appareil.</p>
+      <form onSubmit={save}>
+        <div className="customer-field">
+          <label htmlFor="new-account-password">Mot de passe</label>
+          <input id="new-account-password" type="password" name="password" autoComplete="new-password"
+            minLength={8} maxLength={128} aria-describedby="new-account-password-help" required />
+          <p id="new-account-password-help" className="customer-hint">8 caractères minimum.</p>
+        </div>
+        {error && <p role="alert" className="customer-error">{error}</p>}
+        <button className="customer-primary action-button" disabled={busy} type="submit">
+          {busy ? 'Enregistrement…' : 'Enregistrer le mot de passe'}
+        </button>
       </form>
     </section>
   );
@@ -142,15 +186,11 @@ function CustomerOrder({ order }) {
       </div>
       <span className={`customer-status customer-status-${order.status}`}>{statuses[order.status]}</span>
       <strong className="customer-order-total">{money(order.total)}</strong>
-      <a className="customer-track-link" href={`/suivi/${order.token}`}
-        aria-label={`Suivre la commande ${order.number}`}>
-        Suivre <ArrowUpRight size={16} aria-hidden="true" />
-      </a>
     </li>
   );
 }
 
-function OrderHistory({ onExpired, initialToken }) {
+function OrderHistory({ onExpired, initialToken, children }) {
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -202,7 +242,7 @@ function OrderHistory({ onExpired, initialToken }) {
   const history = orders?.filter(({ status }) => closedStatuses.has(status));
 
   return (
-    <div className="customer-layout">
+    <div className={initialToken || children ? 'customer-layout' : undefined}>
       <section className="customer-history" aria-labelledby="customer-history-title">
         <header className="customer-history-head">
           <h2 id="customer-history-title">Mes commandes</h2>
@@ -216,7 +256,7 @@ function OrderHistory({ onExpired, initialToken }) {
         {orders?.length === 0 && (
           <div className="customer-empty">
             <p>Aucune commande pour l’instant.</p>
-            <a className="customer-primary" href="/#menu">Voir le menu</a>
+            <a className="customer-primary action-button" href="/#menu">Voir le menu <ArrowRight size={17} aria-hidden="true" /></a>
           </div>
         )}
         {active?.length > 0 && (
@@ -232,7 +272,12 @@ function OrderHistory({ onExpired, initialToken }) {
           </div>
         )}
       </section>
-      <SaveOrder initialToken={initialToken} onSaved={saved} onExpired={onExpired} />
+      {(initialToken || children) && (
+        <aside>
+          {children}
+          {initialToken && <SaveOrder initialToken={initialToken} onSaved={saved} onExpired={onExpired} />}
+        </aside>
+      )}
     </div>
   );
 }
@@ -273,10 +318,10 @@ export default function Customer() {
 
   return (
     <main id="contenu" className="layout customer-page">
-      <header className="customer-banner">
+      <header className="customer-heading">
         <div>
-          <h1>Mon compte</h1>
-          {customer && <p>{customer.email}</p>}
+          <h1 className="page-title">Mon compte</h1>
+          {customer && <p>{customer.phone}</p>}
         </div>
         {customer && (
           <button className="customer-sign-out" type="button" onClick={signOut} disabled={signingOut}>
@@ -292,7 +337,11 @@ export default function Customer() {
       )}
       {customer === undefined && !sessionError && <p role="status">Vérification de la session…</p>}
       {customer === null && <AccountForm onAuthenticated={setCustomer} offeredOrder={initialToken} />}
-      {customer && <OrderHistory onExpired={expire} initialToken={initialToken} />}
+      {customer && (
+        <OrderHistory onExpired={expire} initialToken={initialToken}>
+          {customer.needsPassword && <AccountPassword onSaved={setCustomer} />}
+        </OrderHistory>
+      )}
     </main>
   );
 }

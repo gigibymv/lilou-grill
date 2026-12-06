@@ -1,0 +1,99 @@
+.phone-field { min-width: 0; }
+.phone-field > label { display: block; margin-bottom: 6px; }
+
+.phone-field-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 5.65rem) minmax(0, 1fr);
+  gap: 7px;
+}
+
+.phone-field-country {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.phone-field-country > :is(.phone-field-code, svg) {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.phone-field-code {
+  left: 11px;
+  color: var(--ink);
+  font-size: .86rem;
+}
+
+.phone-field-country > svg {
+  right: 10px;
+  color: var(--forest);
+}
+
+.phone-field-country select {
+  appearance: none;
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 30px 9px 11px;
+  border: 1px solid #829485;
+  border-radius: var(--radius-field);
+  background: var(--paper);
+  color: transparent;
+  font-size: .86rem;
+  text-overflow: ellipsis;
+}
+
+.phone-field-country select:focus-visible {
+  border-color: var(--forest);
+  background: var(--focus);
+  color: transparent;
+}
+
+.phone-field-country select:disabled ~ :is(.phone-field-code, svg) { opacity: .65; }
+
+.phone-field-country option { background: var(--paper); color: var(--ink); }
+
+@media (forced-colors: active) {
+  .phone-field-country select,
+  .phone-field-country option {
+    forced-color-adjust: none;
+    background: Field;
+    border-color: ButtonBorder;
+  }
+
+  .phone-field-country option { color: FieldText; }
+
+  .phone-field-country select:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+}
+
+@supports (appearance: base-select) {
+  .phone-field-country select,
+  .phone-field-country select::picker(select) { appearance: base-select; }
+
+  .phone-field-country select::picker-icon { display: none; }
+
+  .phone-field-country select::picker(select) {
+    min-inline-size: min(17rem, calc(100vw - 32px));
+    max-block-size: min(24rem, 62dvh);
+    margin-top: 5px;
+    padding: 4px;
+    border: 1px solid #829485;
+    border-radius: var(--radius-field);
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 8px 24px #17231b24;
+  }
+
+  .phone-field-country option {
+    padding: 10px;
+    border-radius: 4px;
+  }
+
+  .phone-field-country option:checked { background: var(--soft); color: var(--forest); }
+  .phone-field-country option:focus-visible,
+  .phone-field-country option:hover { background: var(--focus); color: var(--ink); }
+}
