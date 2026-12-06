@@ -41,6 +41,107 @@ function checkout(first = {}) {
   return { name: 'Awa', requestId: randomUUID(), items: [{ id: 'maquereau-braise', quantity: 2, price: 3800, ...first }] }
 }
 
+test('staff activity uses Douala order dates and keeps client history and notes private', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-06T10:00:00.000Z') })
+  const directory = await mkdtemp(join(tmpdir(), 'lilou-activity-'))
+  const dbPath = join(directory, 'test.sqlite')
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const app = await start({ dbPath, orangeMoneyNumber: '+237699000001' })
+  t.after(app.stop)
+  const cookie = await signIn(app)
+  const register = async (phone) => {
+    const response = await app.request('/api/customer/register', {
+      method: 'POST', body: { name: 'Awa', phone, password: 'private-test-password' },
+    })
+    assert.equal(response.status, 201)
+    return response.cookie.split(';')[0]
+  }
+  const customer = await register('+237699123456')
+  const namesake = await register('+237699123457')
+  const order = async (session, withSide = false) => {
+    const body = checkout()
+    if (withSide) body.items.push({ id: 'baton-de-manioc', quantity: 1, price: 500 })
+    const response = await app.request('/api/orders', { method: 'POST', cookie: session, body })
+    assert.equal(response.status, 201)
+    return response.body.order
+  }
+  const [collected, earlier, open, cancelled, waiting] = await Promise.all([
+    order(customer, true), order(customer), order(namesake), order(), order(),
+  ])
+  const payment = async ({ id, token }) => {
+    const body = { reference: `TEST-${id}` }
+    assert.equal((await app.request(`/api/orders/${token}/payment`, { method: 'PUT', body })).status, 200)
+    assert.equal((await app.request(`/api/admin/orders/${id}/payment`, { method: 'PUT', cookie, body })).status, 200)
+  }
+  const changeStatus = async ({ id }, status) => {
+    const response = await app.request(`/api/admin/orders/${id}`, { method: 'PATCH', cookie, body: { status } })
+    assert.equal(response.body.order?.status, status)
+  }
+  for (const completed of [collected, earlier]) {
+    await payment(completed)
+    for (const status of ['preparing', 'ready', 'collected']) await changeStatus(completed, status)
+  }
+  await payment(cancelled)
+  await changeStatus(cancelled, 'cancelled')
+  assert.equal((await app.request(`/api/orders/${open.token}/payment`, {
+    method: 'PUT', body: { reference: 'TEST-OPEN' },
+  })).status, 200)
+  const database = new DatabaseSync(dbPath)
+  try {
+    const setDate = database.prepare('UPDATE orders SET createdAt = ? WHERE id = ?')
+    setDate.run('2026-12-05T23:00:00.000Z', collected.id)
+    setDate.run('2026-12-05T22:59:59.999Z', earlier.id)
+    setDate.run('2026-11-23T01:00:00.000Z', open.id)
+    setDate.run('2026-11-23T01:00:00.000Z', waiting.id)
+    database.prepare('INSERT INTO customers (name, identifier, salt, passwordHash) VALUES (?, ?, ?, ?)')
+      .run('Ancien client', '+237699000002@example.test', randomBytes(16), randomBytes(64))
+  } finally {
+    database.close()
+  }
+
+  assert.equal((await app.request('/api/admin/overview', { cookie: customer })).status, 401)
+  assert.equal((await app.request('/api/admin/overview?days=2', { cookie })).status, 400)
+  const today = (await app.request('/api/admin/overview', { cookie })).body
+  assert.deepEqual(today.queue, { verify: 1, awaiting: 1, start: 0, preparing: 0, ready: 0 })
+  assert.deepEqual(today.totals, { orders: 1, collected: 1, sales: 8100, clients: 1 })
+  assert.deepEqual(today.trend[0], { bucket: '2026-12-06T00', sales: 8100 })
+  assert.deepEqual(today.products.map(({ id, quantity }) => [id, quantity]), [['maquereau-braise', 2], ['baton-de-manioc', 1]])
+  const week = (await app.request('/api/admin/overview?days=7', { cookie })).body
+  assert.equal(week.totals.sales, 15700)
+  assert.deepEqual(week.trend.slice(-2), [
+    { bucket: '2026-12-05', sales: 7600 }, { bucket: '2026-12-06', sales: 8100 },
+  ])
+  assert.deepEqual(week.queue, today.queue)
+
+  const { clients } = (await app.request('/api/admin/clients?q=awa', { cookie })).body
+  assert.equal(clients.length, 2)
+  const [legacy] = (await app.request('/api/admin/clients?q=ancien', { cookie })).body.clients
+  assert.equal(legacy.phone, null)
+  assert.deepEqual((await app.request('/api/admin/clients?q=699000002', { cookie })).body.clients, [])
+  const [matched] = (await app.request('/api/admin/clients?q=699%20123%20456', { cookie })).body.clients
+  assert.equal(matched.collected, 2)
+  assert.equal(matched.phone, '+237699123456')
+  const detailPath = `/api/admin/clients/${matched.id}`
+  assert.equal((await app.request(detailPath, { cookie: customer })).status, 401)
+  const notePath = `${detailPath}/notes`
+  const noteOptions = { method: 'POST', body: { text: 'Préfère être appelé avant le retrait.', requestId: randomUUID() } }
+  assert.equal((await app.request(notePath, { ...noteOptions, cookie: customer })).status, 401)
+  const append = (body) => app.request(notePath, { ...noteOptions, cookie, body })
+  const [note, secondNote] = await Promise.all([
+    append(noteOptions.body), append({ text: 'Retire habituellement le midi.', requestId: randomUUID() }),
+  ])
+  assert.equal(note.status, 201)
+  assert.equal(secondNote.status, 201)
+  assert.deepEqual((await append(noteOptions.body)).body, note.body)
+  assert.equal((await append({ ...noteOptions.body, text: 'Autre note' })).status, 409)
+  const details = (await app.request(detailPath, { cookie })).body
+  assert.deepEqual(new Set(details.orders.map(({ id }) => id)), new Set([collected.id, earlier.id]))
+  assert.equal(details.notes.length, 2)
+  assert.equal(details.client.identifier, undefined)
+  assert.equal(details.orders[0].token, undefined)
+  assert.equal((await app.request('/api/customer/orders', { cookie: customer })).body.notes, undefined)
+})
+
 test('checkout protects against duplicate requests, price changes and unavailable products', async (t) => {
   const app = await start()
   t.after(app.stop)

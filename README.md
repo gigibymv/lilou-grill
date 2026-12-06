@@ -15,7 +15,7 @@ npm start
 Ouvrez le menu sur `http://localhost:3000/`. Les photos, les portions et les prix sont indicatifs.
 
 - À la confirmation d’une commande, le nom complet et le numéro de téléphone permettent de créer un compte et d’y enregistrer la commande. Le statut de chaque commande se met à jour dans `/mon-compte`. Le client peut définir un mot de passe pour se reconnecter sur un autre appareil.
-- `/equipe` permet de modifier le menu et de traiter les commandes. Le mot de passe de démo est `LilouDemo2026!`.
+- `/equipe` permet de traiter les commandes, de suivre les ventes en ligne, de consulter les fiches clients et de modifier le menu. Les ventes additionnent les commandes retirées par date de commande, à l’heure de Douala. Le mot de passe de démo est `LilouDemo2026!`.
 
 Pour modifier l’interface avec rechargement automatique, laissez le serveur tourner et lancez `npm run dev` dans un second terminal. Vite transmet par défaut les appels API au port 3000. Pour utiliser un autre port, réglez `VITE_API_TARGET`. Lancez `npm test` pour vérifier l’API.
 

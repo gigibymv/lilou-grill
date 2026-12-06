@@ -85,6 +85,9 @@ assert.equal((await get('/api/customer/orders', reconnected.cookie)).data.orders
 
 const staff = await request('POST', '/api/admin/login', { password: staffPassword })
 assert.equal(staff.status, 200, JSON.stringify(staff.data))
+assert.equal((await get('/api/admin/overview', reconnected.cookie)).status, 401)
+const salesBefore = await get('/api/admin/overview?days=7', staff.cookie)
+assert.equal(salesBefore.status, 200, JSON.stringify(salesBefore.data))
 if (catalog.data.orangeMoney) {
   const reference = `MP-${randomUUID()}`.toUpperCase()
   const staffOrder = `/api/admin/orders/${order.id}`
@@ -108,6 +111,22 @@ for (const status of ['preparing', 'ready', 'collected']) {
   assert.equal(update.status, 200, JSON.stringify(update.data))
   assert.equal((await get('/api/orders/' + order.token)).data.order.status, status)
 }
+const salesAfter = await get('/api/admin/overview?days=7', staff.cookie)
+assert.equal(salesAfter.status, 200, JSON.stringify(salesAfter.data))
+assert.equal(salesAfter.data.totals.sales, salesBefore.data.totals.sales + order.total)
+const directory = await get('/api/admin/clients?q=' + encodeURIComponent(phone), staff.cookie)
+assert.equal(directory.status, 200, JSON.stringify(directory.data))
+const clientEntry = directory.data.clients.find((entry) => entry.phone === phone)
+assert.ok(clientEntry)
+const profilePath = '/api/admin/clients/' + clientEntry.id
+const noteBody = { requestId: randomUUID(), text: 'Confirmer l’heure de retrait.' }
+assert.equal((await request('POST', profilePath + '/notes', noteBody, reconnected.cookie)).status, 401)
+const note = await request('POST', profilePath + '/notes', noteBody, staff.cookie)
+assert.equal(note.status, 201, JSON.stringify(note.data))
+const profile = await get(profilePath, staff.cookie)
+assert.equal(profile.status, 200, JSON.stringify(profile.data))
+assert.equal(profile.data.orders.find((entry) => entry.id === order.id).status, 'collected')
+assert.deepEqual(profile.data.notes, [note.data.note])
 const updated = await request('PATCH', '/api/admin/products/' + item.id, { price: item.price + 100 }, staff.cookie)
 assert.equal(updated.status, 200, JSON.stringify(updated.data))
 assert.equal((await get('/api/orders/' + order.token)).data.order.total, order.total)
@@ -146,4 +165,4 @@ if (catalog.data.orangeMoney) {
   assert.equal(report.data.order.name, undefined)
   assert.equal(report.data.order.inAccount, true)
 }
-console.log('Workers + D1 + Durable Object : routes, sessions, catalogue, commandes concurrentes, historique privé et suivi validés.')
+console.log('Workers + D1 + Durable Object : routes, sessions, catalogue, commandes concurrentes, ventes, fiches privées et suivi validés.')
