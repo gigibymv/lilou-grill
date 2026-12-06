@@ -183,7 +183,7 @@
 .lg-admin-order-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
-  align-items: start;
+  align-items: stretch;
   gap: 16px;
 }
 
@@ -195,16 +195,18 @@
 }
 
 .lg-admin-order-heading {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: flex-start;
-  justify-content: space-between;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
 }
 
 .lg-admin-order-heading h3 {
-  margin-bottom: 4px;
   font-size: 1.04rem;
+}
+
+.lg-admin-order {
+  display: flex;
+  flex-direction: column;
 }
 
 .lg-admin-order-phone {
@@ -295,6 +297,11 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 14px;
+}
+
+.lg-admin-order-actions {
+  margin-top: auto;
+  padding-top: 14px;
 }
 
 .lg-admin-order-actions p {

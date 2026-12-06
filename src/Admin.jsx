@@ -85,14 +85,14 @@ function OrderCard({ order, onUpdate, onConfirmPayment }) {
   return (
     <article className="lg-admin-order">
       <header className="lg-admin-order-heading">
+        <h3>Commande {order.number}</h3>
+        <span className={`lg-admin-state lg-admin-state-${awaitingPayment ? 'payment' : order.status}`}>{orderStatus(order)}</span>
         <div>
-          <h3>Commande {order.number}</h3>
           <p>{order.name}, {' '}
             <time dateTime={order.createdAt}>{dateFormatter.format(new Date(order.createdAt))}</time>
           </p>
           {order.phone && <a className="lg-admin-order-phone" href={`tel:${order.phone}`}>{order.phone}</a>}
         </div>
-        <span className={`lg-admin-state lg-admin-state-${awaitingPayment ? 'payment' : order.status}`}>{orderStatus(order)}</span>
       </header>
       <ul className="lg-admin-order-items">
         {order.items.map((item) => (
@@ -112,6 +112,7 @@ function OrderCard({ order, onUpdate, onConfirmPayment }) {
       {awaitingPayment && <p className="lg-admin-payment-info">{payment.reference
         ? 'Vérifiez le montant et la référence dans votre compte Orange Money.'
         : 'Le client doit transmettre la référence du transfert.'}</p>}
+      {error && <p className="lg-admin-error" role="alert">{error}</p>}
       {next && (
         <div className="lg-admin-order-actions">
           {cancelling ? (
@@ -141,7 +142,6 @@ function OrderCard({ order, onUpdate, onConfirmPayment }) {
           )}
         </div>
       )}
-      {error && <p className="lg-admin-error" role="alert">{error}</p>}
     </article>
   );
 }
