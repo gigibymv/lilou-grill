@@ -321,15 +321,43 @@ body:has(.cart-shortcut) .footer-inner { padding-block-end: var(--cart-shortcut-
 }
 
 .hero-action {
-  --button-hover: var(--accent);
-  --button-stroke: var(--accent);
-  --button-ink: var(--yellow);
+  --button-face: #262f26;
+  --button-hover: var(--yellow);
+  --button-pressed: #dfbd70;
+  --button-stroke: #777a5d;
+  --button-ink: var(--cream);
   --button-focus-face: var(--button-face);
-  --button-focus-ink: var(--yellow);
+  --button-focus-ink: var(--cream);
   --button-focus-stroke: var(--yellow);
-  gap: 11px;
+  gap: 10px;
   min-height: 46px;
+  padding-inline: 17px 15px;
+  border-radius: 999px;
   font-size: .94rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hero-action:hover:not(:focus-visible) {
+    border-color: var(--button-hover);
+    color: var(--ink);
+  }
+}
+
+.hero-action:active:not(:focus-visible) {
+  border-color: var(--button-pressed);
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-action.action-button {
+    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+  }
+
+  .hero-action svg { transition: transform 180ms ease; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .hero-action:hover svg { transform: translateY(3px); }
+  }
 }
 
 .hero-pickup {
