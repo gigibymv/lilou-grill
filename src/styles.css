@@ -273,20 +273,20 @@ body:has(.cart-shortcut) .site-footer { margin-bottom: calc(82px + env(safe-area
 .hero-specialties-repeat { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-reduced-motion]) .hero-specialties {
+  .hero-specialties {
     block-size: 1.28em;
     overflow: hidden;
   }
 
-  html:not([data-reduced-motion]) .hero-specialties-list {
+  .hero-specialties-list {
     display: block;
     animation: hero-specialties-scroll 14.4s cubic-bezier(.23, 1, .32, 1) infinite;
   }
 
-  html:not([data-reduced-motion]) .hero-specialties-repeat { display: list-item; }
+  .hero-specialties-repeat { display: list-item; }
 
   @supports (background-clip: text) {
-    html:not([data-reduced-motion]) .hero-specialties li span {
+    .hero-specialties li span {
       display: inline-block;
       background: linear-gradient(112deg, #f4cc31 5%, #ffe6a1 29%, #ff9d70 49%, #faba71 68%, #a7cd8b 91%, #f4cc31);
       background-size: 220% 100%;
@@ -486,21 +486,14 @@ body:has(.cart-shortcut) .site-footer { margin-bottom: calc(82px + env(safe-area
   border-top: 1px solid var(--page-line);
 }
 .footer-inner .brand { width: 102px; }
-.footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
-.footer-links :is(a, button) {
+.footer-team {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
   text-decoration: underline;
   text-underline-offset: .22em;
 }
-.footer-links button:focus-visible { background: var(--focus); color: var(--ink); }
-.footer-links button[aria-pressed="true"] { font-weight: 660; }
-.footer-location, .footer-links { font-size: .85rem; }
+.footer-location, .footer-team { font-size: .85rem; }
 .footer-location { color: var(--page-muted); }
 
 body:has(.shop) :is(.header-inner, .footer-inner) { border-color: transparent; }
@@ -602,10 +595,4 @@ body:has(.shop) :is(.header-inner, .footer-inner) { border-color: transparent; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
-}
-
-[data-reduced-motion] *, [data-reduced-motion] *::before, [data-reduced-motion] *::after {
-  scroll-behavior: auto !important;
-  transition: none !important;
-  animation: none !important;
 }
