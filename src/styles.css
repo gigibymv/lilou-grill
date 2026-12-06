@@ -255,7 +255,7 @@ body:has(.cart-shortcut) .site-footer { margin-bottom: calc(82px + env(safe-area
 
 .hero h1 {
   margin: 0;
-  font: 660 clamp(2.125rem, 4.3vw, 4.125rem)/1.08 var(--display);
+  font: 660 clamp(2.625rem, 5.55vw, 4.75rem)/1.05 var(--display);
   letter-spacing: -.042em;
   text-wrap: balance;
 }
@@ -263,7 +263,7 @@ body:has(.cart-shortcut) .site-footer { margin-bottom: calc(82px + env(safe-area
 .hero-specialties {
   margin: 12px 0 20px;
   color: var(--yellow);
-  font-size: clamp(1.25rem, 2.75vw, 2rem);
+  font-size: clamp(1.625rem, 3.1vw, 2.5rem);
   font-weight: 620;
   letter-spacing: -.027em;
   line-height: 1.28;
@@ -319,6 +319,12 @@ body:has(.cart-shortcut) .site-footer { margin-bottom: calc(82px + env(safe-area
 }
 
 .hero-action {
+  --button-hover: var(--accent);
+  --button-stroke: var(--accent);
+  --button-ink: var(--yellow);
+  --button-focus-face: var(--button-face);
+  --button-focus-ink: var(--yellow);
+  --button-focus-stroke: var(--yellow);
   gap: 11px;
   min-height: 46px;
   font-size: .94rem;
@@ -437,8 +443,11 @@ body:has(.shop) .header-inner { border-color: transparent; }
   .hero-intro { display: contents; }
   .hero-copy { grid-area: intro; }
   .hero-order { grid-area: order; }
-  .hero h1 { font-size: clamp(1.875rem, 8.15vw, 2.85rem); }
-  .hero-specialties { margin: 8px 0 0; }
+  .hero h1 { font-size: clamp(2.125rem, 9.6vw, 3rem); }
+  .hero-specialties {
+    margin: 8px 0 0;
+    font-size: clamp(1.4375rem, 6.4vw, 1.875rem);
+  }
   .hero-pickup { margin-top: 12px; }
   .hero-photo img { aspect-ratio: 1.45; }
   .cart-shortcut { width: calc(100% - 2 * var(--page-gutter)); }

@@ -192,7 +192,7 @@ function Showcase({ onSelect, address }) {
           <HeroSpecialties />
         </div>
         <div className="hero-order">
-          <a className="hero-action action-button action-button--gold" href="/#menu"
+          <a className="hero-action action-button" href="/#menu"
             onClick={(event) => { event.preventDefault(); onSelect('dishes', true); }}>
             Voir le menu <ArrowDown size={18} aria-hidden="true" />
           </a>
