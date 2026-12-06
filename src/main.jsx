@@ -10,9 +10,21 @@ import PickupContact from './PickupContact.jsx';
 import { api, cartSummary, discount, effectivePrice, maxQuantity, money, portionText, portions } from './shared.js';
 import './styles.css';
 import './buttons.css';
+import './menu-canopy.css';
 
 const cartKey = 'lilou-grill-cart';
 const motionQuery = '(prefers-reduced-motion: reduce)';
+const menuCategories = [
+  { id: 'dishes', label: 'Plats', slug: '' },
+  { id: 'deals', label: 'Bons plans', slug: 'bons-plans' },
+  { id: 'sides', label: 'Accompagnements', slug: 'accompagnements' },
+];
+
+function readMenuCategory() {
+  if (window.location.pathname === '/' && window.location.hash === '#accompagnements') return 'sides';
+  const query = new URLSearchParams(window.location.search).get('vue');
+  return menuCategories.find(({ slug }) => slug === query)?.id ?? 'dishes';
+}
 
 function useReducedMotion() {
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia(motionQuery).matches);
@@ -52,8 +64,8 @@ function Header({ count, onCart, cartButton, view, onSelect, shopping, account, 
       <div className="layout header-inner">
         <Brand reducedMotion={reducedMotion} />
         <nav className="site-nav" aria-label="Navigation principale">
-          <a href="/#menu" className={shopping && view === 'all' ? 'is-current' : undefined}
-            onClick={shopping ? (event) => { event.preventDefault(); onSelect('all', true); } : undefined}>Le menu</a>
+          <a href="/#menu" className={shopping && view !== 'deals' ? 'is-current' : undefined}
+            onClick={shopping ? (event) => { event.preventDefault(); onSelect('dishes', true); } : undefined}>Le menu</a>
           <a href="/?vue=bons-plans#menu" className={shopping && view === 'deals' ? 'is-current' : undefined}
             onClick={shopping ? (event) => { event.preventDefault(); onSelect('deals', true); } : undefined}>
             Bons plans
@@ -102,16 +114,17 @@ function ProductImage({ product, eager = false }) {
 }
 
 function Price({ product }) {
+  const deal = product.available && product.promoPrice != null;
   return (
     <div className="price-line">
       <strong>{money(effectivePrice(product))}</strong>
       {product.promoPrice != null && <del>{money(product.price)}</del>}
+      {deal && <span className="deal-note">{discount(product)}</span>}
     </div>
   );
 }
 
-function ProductRow({ product, quantity, onQuantity, animate, heading: Heading }) {
-  const deal = product.available && product.promoPrice != null;
+function ProductRow({ product, quantity, onQuantity, animate }) {
   const addButton = useRef(null);
 
   function subtract(event) {
@@ -125,10 +138,9 @@ function ProductRow({ product, quantity, onQuantity, animate, heading: Heading }
     <article className={product.image ? 'product-row' : 'product-row product-row-no-photo'}>
       {product.image && <div className="product-photo"><ProductImage product={product} /></div>}
       <div className="product-body">
-        <Heading>{product.name}</Heading>
+        <h3>{product.name}</h3>
         <p>{portionText(product.portion)}</p>
         {product.description && <p>{product.description}</p>}
-        {deal && <span className="deal-note">{discount(product)}</span>}
         {!product.available && <span className="portion">Indisponible</span>}
       </div>
       <div className="product-action">
@@ -143,7 +155,7 @@ function ProductRow({ product, quantity, onQuantity, animate, heading: Heading }
               <span key={quantity} className={animate ? 'cart-value-change' : undefined}>{quantity}</span>
             </>
           )}
-          <button className="action-button action-button--gold" type="button"
+          <button className="action-button" type="button"
             ref={addButton} onClick={(event) => onQuantity(product.id, 1, event)}
             disabled={!product.available} aria-disabled={quantity >= maxQuantity || undefined}
             aria-label={`Ajouter ${product.name} au panier`}>
@@ -178,7 +190,7 @@ function Showcase({ onSelect, address }) {
         </div>
         <div className="hero-order">
           <a className="hero-action action-button action-button--gold" href="/#menu"
-            onClick={(event) => { event.preventDefault(); onSelect('all', true); }}>
+            onClick={(event) => { event.preventDefault(); onSelect('dishes', true); }}>
             Voir le menu <ArrowDown size={18} aria-hidden="true" />
           </a>
           {address && (
@@ -200,59 +212,48 @@ function Showcase({ onSelect, address }) {
   );
 }
 
-function ProductList({ products, cart, onQuantity, animatedId, heading = 'h3' }) {
+function ProductList({ products, cart, onQuantity, animatedId }) {
   return (
     <div className="product-list">
       {products.map((product) => <ProductRow key={product.id} product={product}
-        quantity={cart[product.id] || 0} onQuantity={onQuantity} animate={animatedId === product.id} heading={heading} />)}
+        quantity={cart[product.id] || 0} onQuantity={onQuantity} animate={animatedId === product.id} />)}
     </div>
   );
 }
 
 function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, animatedId }) {
   const allProducts = catalog?.products || [];
-  const availableDeals = allProducts
-    .filter((product) => product.available && product.promoPrice != null)
-    .sort((a, b) => (1 - b.promoPrice / b.price) - (1 - a.promoPrice / a.price)
-      || a.name.localeCompare(b.name, 'fr'));
-  const products = view === 'deals' ? availableDeals : allProducts;
-  const dishes = view === 'deals' ? products : products.filter((product) => product.category !== 'side');
-  const sides = view === 'deals' ? [] : products.filter((product) => product.category === 'side');
+  const products = view === 'deals'
+    ? allProducts.filter((product) => product.available && product.promoPrice != null)
+      .sort((a, b) => (1 - b.promoPrice / b.price) - (1 - a.promoPrice / a.price)
+        || a.name.localeCompare(b.name, 'fr'))
+    : allProducts.filter((product) => (product.category === 'side') === (view === 'sides'));
+  const emptyMessage = view === 'deals' ? 'Aucune promotion en cours.' :
+    view === 'sides' ? 'Aucun accompagnement au menu pour le moment.' : 'Aucun plat au menu pour le moment.';
 
   return (
     <main id="contenu" className="layout shop">
       <Showcase onSelect={onSelect} address={catalog?.address} />
 
-      <section id="menu" className="menu-section" aria-labelledby="menu-title">
+      <section id="menu" className="menu-canopy" aria-labelledby="menu-title">
         <div className="menu-head">
-          <div>
-            <h2 id="menu-title">{view === 'deals' ? 'Les bons plans' : 'À la carte'}</h2>
-            {view === 'deals' && <p>Les plus fortes remises en premier.</p>}
-          </div>
-          <div className="menu-filters" role="group" aria-label="Filtrer le menu">
-            <button type="button" aria-pressed={view === 'all'} onClick={() => onSelect('all')}>Tout le menu</button>
-            <button type="button" aria-pressed={view === 'deals'} onClick={() => onSelect('deals')}>Bons plans</button>
-            {sides.length > 0 && <a href="#accompagnements">Accompagnements <ArrowDown size={13} aria-hidden="true" /></a>}
+          <h2 id="menu-title">À la carte</h2>
+          <div className="menu-filters" role="group" aria-label="Catégories du menu">
+            {menuCategories.map(({ id, label }) => (
+              <button key={id} type="button" aria-pressed={view === id} onClick={() => onSelect(id)}>{label}</button>
+            ))}
           </div>
         </div>
         {loadError ? (
           <div className="catalog-state" role="alert">
-            Le menu n’a pas pu s’afficher. <button className="action-button action-button--gold" type="button" onClick={reload}>Réessayer</button>
+            Le menu n’a pas pu s’afficher. <button className="action-button" type="button" onClick={reload}>Réessayer</button>
           </div>
         ) : !catalog ? (
           <div className="catalog-state" role="status">Chargement du menu…</div>
         ) : products.length === 0 ? (
-          <div className="catalog-state">{view === 'deals' ? 'Aucune promotion en cours.' : 'Aucun plat au menu pour le moment.'}</div>
+          <div className="catalog-state">{emptyMessage}</div>
         ) : (
-          <>
-            {dishes.length > 0 && <ProductList products={dishes} cart={cart} onQuantity={onQuantity} animatedId={animatedId} />}
-            {sides.length > 0 && (
-              <section id="accompagnements" className="menu-sides" aria-labelledby="menu-sides-title">
-                <h3 id="menu-sides-title">Accompagnements</h3>
-                <ProductList products={sides} cart={cart} onQuantity={onQuantity} animatedId={animatedId} heading="h4" />
-              </section>
-            )}
-          </>
+          <ProductList products={products} cart={cart} onQuantity={onQuantity} animatedId={animatedId} />
         )}
       </section>
     </main>
@@ -277,7 +278,7 @@ function Footer({ address, reducedMotion }) {
 function App() {
   const reducedMotion = useReducedMotion();
   const [path, setPath] = useState(window.location.pathname);
-  const [view, setView] = useState(() => new URLSearchParams(window.location.search).get('vue') === 'bons-plans' ? 'deals' : 'all');
+  const [view, setView] = useState(readMenuCategory);
   const [catalog, setCatalog] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [cart, setCart] = useState(readCart);
@@ -309,18 +310,28 @@ function App() {
     }
   }, [count]);
   useEffect(() => {
+    function alignOldMenuLink() {
+      if (window.location.pathname === '/' && window.location.hash === '#accompagnements') {
+        window.history.replaceState(null, '', '/?vue=accompagnements#menu');
+        document.getElementById('menu')?.scrollIntoView();
+      }
+    }
+
     function onPopState() {
       setPath(window.location.pathname);
-      setView(new URLSearchParams(window.location.search).get('vue') === 'bons-plans' ? 'deals' : 'all');
+      setView(readMenuCategory());
       setCartOpen(false);
+      alignOldMenuLink();
     }
+    alignOldMenuLink();
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   function selectView(next, jump = false) {
     setView(next);
-    const target = next === 'deals' ? '/?vue=bons-plans#menu' : '/#menu';
+    const { slug } = menuCategories.find(({ id }) => id === next);
+    const target = slug ? `/?vue=${slug}#menu` : '/#menu';
     window.history.replaceState(null, '', target);
     if (jump) {
       document.querySelector('#menu')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
