@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Check, CircleAlert, Clipboard, Clock3,
-  LoaderCircle, MapPin, Minus, Plus, RefreshCw, ShoppingBag, Wallet, X,
+  KeyRound, LoaderCircle, MapPin, Minus, Plus, RefreshCw, ShoppingBag, Wallet, X,
 } from 'lucide-react';
 import { api, effectivePrice, maxQuantity, money, portionText, portions, statuses } from './shared.js';
 import PickupContact from './PickupContact.jsx';
@@ -115,32 +115,52 @@ function CartSide({ product, quantity, busy, keepOptions, onQuantity, onSubtract
 }
 
 export function CartDrawer({ open, onClose, cart, setCart, products, summary, onQuantity, announcement, animatedId,
-  opener, fallbackFocus, onCatalogChange, onOrdered, address, orangeMoney }) {
+  opener, fallbackFocus, orderedFocus, catalogStatus, onRetryCatalog, onCatalogChange, onOrdered, address, orangeMoney }) {
   const dialog = useRef(null);
   const closeButton = useRef(null);
   const passwordField = useRef(null);
+  const choiceField = useRef(null);
+  const pendingFocus = useRef(null);
   const submitting = useRef(false);
   const attempt = useRef(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const [loginRequired, setLoginRequired] = useState(false);
+  const [accountExists, setAccountExists] = useState(false);
+  const [accountChoice, setAccountChoice] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
   const [customer, setCustomer] = useState(undefined);
-  const { rows, availableRows, count, total, hasUnavailable } = summary;
+  const { rows, availableRows, count, total } = summary;
+  const loginRequired = accountExists && accountChoice === 'login';
+  const guestChosen = accountExists && accountChoice === 'guest';
+  // Without a usable catalog the selection is kept as is: nothing can be priced, cleaned up or confirmed yet.
+  const catalogReady = catalogStatus === 'ready';
+  const selected = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0);
+  const waitingForCatalog = !catalogReady && selected > 0;
+  const hasUnavailable = catalogReady && summary.hasUnavailable;
   const dishes = rows.filter(({ product }) => product.category !== 'side');
   const sides = products.filter((product) => product.category === 'side' && (cart[product.id] || (count > 0 && product.available)));
+
+  function resetAccountChoice() {
+    setAccountExists(false);
+    setAccountChoice('');
+    setPassword('');
+  }
 
   useEffect(() => {
     const element = dialog.current;
     if (open && !element.open) element.showModal();
     if (!open && element.open) {
       element.close();
-      if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+      if (orderedFocus.current) {
+        // After an order the tracking page puts the focus on its title once it is ready.
+        orderedFocus.current = false;
+      } else if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
       else fallbackFocus.current?.focus();
     }
-  }, [open, opener, fallbackFocus]);
+  }, [open, opener, fallbackFocus, orderedFocus]);
 
   useEffect(() => {
     if (!open) return;
@@ -151,7 +171,7 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
       if (current) {
         setName((value) => value || current.name);
         setPhone((value) => value || current.phone);
-        setLoginRequired(false);
+        resetAccountChoice();
       }
     }).catch(() => {
       if (!controller.signal.aborted) setCustomer(undefined);
@@ -161,6 +181,13 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
   useEffect(() => {
     if (loginRequired) passwordField.current?.focus();
   }, [loginRequired]);
+  useEffect(() => {
+    // Fields are disabled while the request runs, so the requested focus moves once it has finished.
+    if (busy || !pendingFocus.current) return;
+    const target = pendingFocus.current === 'choice' ? choiceField.current : document.getElementById('pickup-phone');
+    pendingFocus.current = null;
+    target?.focus();
+  }, [busy]);
 
   function subtract(product, quantity, event, focusTarget = closeButton.current) {
     if (quantity === 1 && document.activeElement === event.currentTarget) focusTarget.focus({ preventScroll: true });
@@ -176,11 +203,13 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
 
   async function submit(event) {
     event.preventDefault();
-    if (submitting.current || !count || !name.trim() || !phone.trim() || hasUnavailable) return;
+    if (submitting.current || !catalogReady || !count || !name.trim() || !phone.trim() || hasUnavailable ||
+        (accountExists && !accountChoice)) return;
 
     const payload = {
       name: name.trim(),
       phone: normalizePhoneInput(phone),
+      ...(guestChosen ? { guest: true } : {}),
       items: availableRows.map(({ product, quantity }) => ({
         id: product.id,
         quantity,
@@ -190,12 +219,12 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
     submitting.current = true;
     setBusy(true);
     setNotice(null);
+    setPhoneError('');
     try {
       if (loginRequired) {
         const { customer: signedIn } = await api('/api/customer/login', { method: 'POST', body: { phone: payload.phone, password } });
         setCustomer(signedIn);
-        setLoginRequired(false);
-        setPassword('');
+        resetAccountChoice();
       }
       attempt.current = await checkoutAttempt(payload, attempt.current);
       const request = { method: 'POST', body: { ...payload, requestId: attempt.current.requestId } };
@@ -209,8 +238,7 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
       rememberSubmission(null);
       setName('');
       setPhone('');
-      setPassword('');
-      setLoginRequired(false);
+      resetAccountChoice();
       onOrdered(order);
     } catch (error) {
       const changedProducts = error.data?.products;
@@ -220,8 +248,12 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
         setCart((current) => Object.fromEntries(Object.entries(current).filter(([id]) => availableIds.has(id))));
         setNotice({ text: 'Le menu a changé. Vérifiez les articles et les prix avant de confirmer.' });
       } else if (error.data?.code === 'checkout_account_exists') {
-        setLoginRequired(true);
-        setNotice({ text: 'Ce numéro est déjà associé à un compte. Connectez-vous pour continuer.' });
+        setAccountExists(true);
+        setAccountChoice('');
+        pendingFocus.current = 'choice';
+      } else if (error.data?.code === 'invalid_phone') {
+        setPhoneError(error.message);
+        pendingFocus.current = 'phone';
       } else if (error.data?.code === 'request_conflict') {
         attempt.current = null;
         rememberSubmission(null);
@@ -260,7 +292,7 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
         <header className="cart-heading">
           <div>
             <h2 id="cart-title">Mon panier</h2>
-            <p>{portions(count)}</p>
+            <p>{portions(waitingForCatalog ? selected : count)}</p>
           </div>
           <button ref={closeButton} className="checkout-icon-button" type="button" onClick={close} disabled={busy} aria-label="Fermer le panier" autoFocus>
             <X size={22} aria-hidden="true" />
@@ -302,7 +334,28 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
             </section>
           )}
 
-          {rows.length === 0 && (
+          {waitingForCatalog && (
+            <div className="cart-catalog-state">
+              {catalogStatus === 'error' ? (
+                <>
+                  <p className="checkout-notice" role="alert">
+                    <CircleAlert size={19} aria-hidden="true" />
+                    Le menu n’a pas pu s’afficher. Vos articles restent dans le panier.
+                  </p>
+                  <button className="action-button action-button--paper" type="button" onClick={onRetryCatalog}>
+                    <RefreshCw size={17} aria-hidden="true" /> Réessayer
+                  </button>
+                </>
+              ) : (
+                <p className="checkout-notice checkout-notice--success" role="status">
+                  <LoaderCircle className="checkout-spinner" size={19} aria-hidden="true" />
+                  Chargement du menu… Vos articles restent dans le panier.
+                </p>
+              )}
+            </div>
+          )}
+
+          {!waitingForCatalog && rows.length === 0 && (
             <div className="cart-empty">
               <ShoppingBag size={32} strokeWidth={1.5} aria-hidden="true" />
               <p>Votre panier est vide.</p>
@@ -334,14 +387,35 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
                 <label htmlFor="pickup-name">Nom et prénom</label>
                 <input id="pickup-name" name="name" autoComplete="name" maxLength={100} required
                   value={name} disabled={busy} onChange={(event) => setName(event.target.value)} />
-                <PhoneField id="pickup-phone" value={phone} disabled={busy} onChange={(value) => {
-                  setPhone(value);
-                  if (loginRequired) {
-                    setLoginRequired(false);
-                    setPassword('');
-                    setNotice(null);
-                  }
-                }} />
+                <PhoneField id="pickup-phone" value={phone} disabled={busy} error={phoneError}
+                  validate={!accountExists} onChange={(value) => {
+                    setPhone(value);
+                    setPhoneError('');
+                    if (accountExists) {
+                      resetAccountChoice();
+                      setNotice(null);
+                    }
+                  }} />
+                {accountExists && (
+                  <fieldset className="cart-account-choice">
+                    <legend>Ce numéro est déjà associé à un compte</legend>
+                    <label className="cart-choice">
+                      <input ref={choiceField} type="radio" name="account-choice" value="login" disabled={busy}
+                        checked={accountChoice === 'login'} onChange={() => setAccountChoice('login')} />
+                      Me connecter à mon compte
+                    </label>
+                    <label className="cart-choice">
+                      <input type="radio" name="account-choice" value="guest" disabled={busy}
+                        checked={accountChoice === 'guest'} onChange={() => setAccountChoice('guest')} />
+                      Commander en invité
+                    </label>
+                    {guestChosen && (
+                      <p className="cart-account-note">
+                        Gardez le lien de suivi pour retrouver cette commande passée en invité.
+                      </p>
+                    )}
+                  </fieldset>
+                )}
                 {loginRequired && (
                   <>
                     <label htmlFor="pickup-account-password">Mot de passe</label>
@@ -350,7 +424,7 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
                       onChange={(event) => setPassword(event.target.value)} />
                   </>
                 )}
-                {!loginRequired && <p className="cart-account-note">
+                {!accountExists && <p className="cart-account-note">
                   {customer ? 'La commande apparaîtra dans Mon compte.' :
                     'Votre compte sera créé à la confirmation pour retrouver vos commandes.'}
                 </p>}
@@ -382,8 +456,12 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
               <>
                 <div className="cart-total"><span>Total</span><strong>{money(total)}</strong></div>
                 <button className="checkout-confirm action-button" type="submit" form="cart-order-form"
-                  disabled={busy || !name.trim() || !phone.trim() || (loginRequired && !password) || hasUnavailable}>
-                  {busy ? 'Envoi en cours…' : loginRequired ? 'Se connecter et confirmer' : orangeMoney ? 'Continuer vers le paiement' : 'Confirmer la commande'}
+                  disabled={busy || !name.trim() || !phone.trim() || (accountExists && !accountChoice) ||
+                    (loginRequired && !password) || hasUnavailable}>
+                  {busy ? 'Envoi en cours…' : loginRequired ? 'Se connecter et confirmer'
+                    : accountExists && !accountChoice ? 'Choisissez une option'
+                    : guestChosen ? (orangeMoney ? 'Continuer en invité vers le paiement' : 'Confirmer en invité')
+                    : orangeMoney ? 'Continuer vers le paiement' : 'Confirmer la commande'}
                   {busy ? <LoaderCircle className="checkout-spinner" size={18} aria-hidden="true" /> :
                     <ArrowRight size={18} aria-hidden="true" />}
                 </button>
@@ -403,6 +481,17 @@ function OrangeMoneyPayment({ order, onReported }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copyMessage, setCopyMessage] = useState('');
+  const [sent, setSent] = useState('');
+  const referenceField = useRef(null);
+  const editButton = useRef(null);
+
+  useEffect(() => {
+    if (editing) referenceField.current?.focus();
+  }, [editing]);
+  useEffect(() => {
+    // The submit button disappears once the reference is sent: keep the focus on the next control.
+    if (sent) editButton.current?.focus();
+  }, [sent]);
 
   async function copyNumber() {
     try {
@@ -424,6 +513,7 @@ function OrangeMoneyPayment({ order, onReported }) {
       });
       onReported(result.order);
       setEditing(false);
+      setSent(`Référence ${result.order.payment.reference} transmise. Lilou Grill la vérifie avant de lancer la préparation.`);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -434,6 +524,9 @@ function OrangeMoneyPayment({ order, onReported }) {
   return (
     <section className="tracking-card orange-money-payment" aria-labelledby="orange-money-title">
       <h2 id="orange-money-title">Paiement Orange Money</h2>
+      <div role="status">
+        {sent && <p className="checkout-notice checkout-notice--success"><Check size={19} aria-hidden="true" />{sent}</p>}
+      </div>
       {reference ? (
         <p>Référence transmise. Lilou Grill vérifie votre paiement avant de lancer la préparation.</p>
       ) : (
@@ -451,13 +544,14 @@ function OrangeMoneyPayment({ order, onReported }) {
         </>
       )}
       {reference && !editing ? (
-        <button className="action-button action-button--paper" type="button" onClick={() => { setValue(reference); setEditing(true); }}>
+        <button ref={editButton} className="action-button action-button--paper" type="button"
+          onClick={() => { setValue(reference); setSent(''); setEditing(true); }}>
           Corriger la référence
         </button>
       ) : (
         <form className="orange-money-reference" onSubmit={report}>
           <label htmlFor="orange-money-reference">Référence de transaction</label>
-          <input id="orange-money-reference" value={value} onChange={(event) => setValue(event.target.value)}
+          <input ref={referenceField} id="orange-money-reference" value={value} onChange={(event) => setValue(event.target.value)}
             maxLength={80} autoComplete="off" required disabled={busy} aria-describedby="orange-money-reference-help" />
           <p id="orange-money-reference-help">{demo ? 'Saisissez une référence fictive.' :
             'Elle figure dans votre SMS de confirmation Orange Money.'}</p>
@@ -519,13 +613,38 @@ function TrackingProgress({ currentStep, reducedMotion }) {
   );
 }
 
-export function Tracking({ token, address, reducedMotion }) {
+const dateFormatter = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+
+export function Tracking({ token, address, reducedMotion, trackingFocus }) {
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [clipboardMessage, setClipboardMessage] = useState('');
+  const [needsPassword, setNeedsPassword] = useState(false);
   const lastStatus = useRef(null);
+  const title = useRef(null);
+  const inAccount = Boolean(order?.inAccount);
+
+  useEffect(() => {
+    // Right after an order, the title is where a keyboard or screen reader user should land.
+    if (order && trackingFocus?.current) {
+      trackingFocus.current = false;
+      title.current?.focus({ preventScroll: true });
+    }
+  }, [order, trackingFocus]);
+
+  useEffect(() => {
+    if (!inAccount) {
+      setNeedsPassword(false);
+      return;
+    }
+    const controller = new AbortController();
+    api('/api/customer/session', { signal: controller.signal })
+      .then(({ customer }) => setNeedsPassword(Boolean(customer?.needsPassword)))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [inAccount, token]);
 
   useEffect(() => {
     lastStatus.current = null;
@@ -604,7 +723,7 @@ export function Tracking({ token, address, reducedMotion }) {
       {order && (
         <>
           <header className="tracking-heading">
-            <h1 className="page-title">Commande {order.number}</h1>
+            <h1 ref={title} className="page-title" tabIndex={-1}>Commande {order.number}</h1>
             <p aria-live="polite">{awaitingPayment
               ? 'Nous lançons la préparation après validation du paiement.'
               : trackingMessages[order.status]}</p>
@@ -623,7 +742,16 @@ export function Tracking({ token, address, reducedMotion }) {
               </div>
               {error && <p className="checkout-notice" role="alert"><CircleAlert size={18} aria-hidden="true" />{error}</p>}
               {order.status === 'cancelled' ? (
-                <p className="tracking-cancelled" role="status"><X size={17} aria-hidden="true" /> Annulée</p>
+                <>
+                  <p className="tracking-cancelled" role="status"><X size={17} aria-hidden="true" /> Annulée</p>
+                  {order.payment?.refund && (
+                    <p className="tracking-refund" role="status">
+                      {order.payment.refund.status === 'recorded'
+                        ? `Lilou Grill a consigné le remboursement de votre paiement Orange Money le ${dateFormatter.format(new Date(order.payment.refund.recordedAt))}.`
+                        : `Remboursement à traiter : Lilou Grill doit encore rembourser votre paiement Orange Money. Gardez votre référence ${order.payment.reference}.`}
+                    </p>
+                  )}
+                </>
               ) : (
                 <TrackingProgress key={token} currentStep={currentStep} reducedMotion={reducedMotion} />
               )}
@@ -654,6 +782,12 @@ export function Tracking({ token, address, reducedMotion }) {
             </a>
             <span role="status">{clipboardMessage}</span>
           </div>
+          {needsPassword && (
+            <p className="tracking-password">
+              <KeyRound size={17} aria-hidden="true" />
+              <span>Votre compte n’a pas encore de mot de passe. <a href="/mon-compte#mot-de-passe">Définir un mot de passe</a> pour retrouver vos commandes sur un autre appareil.</span>
+            </p>
+          )}
         </>
       )}
     </main>

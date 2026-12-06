@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { randomUUID, scrypt } from 'node:crypto'
 import { promisify } from 'node:util'
+import { parsePhoneNumberFromString } from 'libphonenumber-js/min'
 import { maxProductPhotoBytes } from './product-media.mjs'
 
 const derivePassword = promisify(scrypt)
@@ -122,9 +123,16 @@ function formatProduct(row) {
 
 const demoOrangeMoneyNumber = '+237 000 000 000'
 
+// A paid order that was cancelled needs a manual refund outside the site, except in the demo.
+function refundState(row) {
+  if (row.status !== 'cancelled' || !row.paymentConfirmedAt || row.orangeMoneyNumber === demoOrangeMoneyNumber) return null
+  return row.refundRecordedAt ? { status: 'recorded', recordedAt: row.refundRecordedAt } : { status: 'due' }
+}
+
 function formatOrder(row, address, withToken = false) {
   const { id, name, status, total, items, createdAt, token } = row
   const number = `LG-${String(id).padStart(4, '0')}`
+  const refund = row.orangeMoneyNumber ? refundState(row) : null
   return {
     id,
     number,
@@ -140,6 +148,8 @@ function formatOrder(row, address, withToken = false) {
         reference: row.paymentReference ?? null,
         confirmedAt: row.paymentConfirmedAt ?? null,
         ...(row.orangeMoneyNumber === demoOrangeMoneyNumber ? { demo: true } : {}),
+        ...(row.paymentSource === 'staff' ? { source: 'staff' } : {}),
+        ...(refund ? { refund } : {}),
       },
     } : {}),
     ...(withToken ? { token } : {}),
@@ -155,17 +165,21 @@ function formatStaffOrder(row, address) {
   }
 }
 
-function orderStatusUpdate(id, { status, expectedVersion }) {
-  if ((expectedVersion !== undefined || status === 'reactivate') &&
-    (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0)) {
+function checkedVersion(value) {
+  if (!Number.isSafeInteger(value) || value < 0) {
     throw new ApiError(400, 'Actualisez la commande avant de modifier son statut.')
   }
+  return value
+}
+
+function orderStatusUpdate(id, { status, expectedVersion }) {
+  if (expectedVersion !== undefined || status === 'reactivate') checkedVersion(expectedVersion)
 
   if (status === 'reactivate') {
     return {
       sql: `UPDATE orders SET status = COALESCE(cancelledFrom, 'received'),
         cancelledFrom = NULL, statusVersion = statusVersion + 1
-        WHERE id = ? AND status = 'cancelled' AND statusVersion = ? RETURNING *`,
+        WHERE id = ? AND status = 'cancelled' AND statusVersion = ? AND refundRecordedAt IS NULL RETURNING *`,
       bindings: [id, expectedVersion],
     }
   }
@@ -187,6 +201,9 @@ function unchangedStaffOrder(row, { status, expectedVersion }, address) {
   if (expectedVersion !== undefined && row.statusVersion !== expectedVersion) {
     throw new ApiError(409, 'Cette commande a changé. Vérifiez son statut avant de réessayer.', { code: 'order_status_changed' })
   }
+  if (status === 'reactivate' && row.refundRecordedAt) {
+    throw new ApiError(409, 'Le remboursement est consigné. Cette commande ne peut plus être réactivée.', { code: 'refund_recorded' })
+  }
   if (row.status === status) return formatStaffOrder(row, address)
   if (status === 'preparing' && row.status === 'received' && row.orangeMoneyNumber && !row.paymentConfirmedAt) {
     throw new ApiError(409, 'Validez le paiement Orange Money avant de lancer la préparation.')
@@ -194,12 +211,74 @@ function unchangedStaffOrder(row, { status, expectedVersion }, address) {
   throw new ApiError(409, 'Ce changement d’état est indisponible. Actualisez les commandes.')
 }
 
+const paymentUnavailable = 'La référence de paiement n’est plus disponible. Actualisez la commande.'
+
+function paymentConfirmation(body) {
+  const { staffReference, expectedVersion } = body
+  if (staffReference !== undefined && typeof staffReference !== 'boolean') {
+    throw new ApiError(400, 'Indiquez si la référence a été saisie par l’équipe.')
+  }
+  const staffEntered = staffReference === true
+  return {
+    reference: readPaymentReference(body.reference),
+    staffEntered,
+    // A reference typed by the team replaces the customer's one, so it always needs the version the team saw.
+    expectedVersion: staffEntered || expectedVersion !== undefined ? checkedVersion(expectedVersion) : undefined,
+  }
+}
+
+function paymentConfirmationUpdate(id, { reference, staffEntered, expectedVersion }) {
+  return {
+    sql: `UPDATE orders SET paymentSource = CASE WHEN paymentReference = ? THEN 'customer' ELSE 'staff' END,
+      paymentReference = ?, paymentConfirmedAt = ?, statusVersion = statusVersion + 1
+      WHERE id = ? AND orangeMoneyNumber IS NOT NULL AND status = 'received' AND paymentConfirmedAt IS NULL
+        AND (? = 1 OR paymentReference = ?) AND (? IS NULL OR statusVersion = ?)
+        AND NOT EXISTS (SELECT 1 FROM orders WHERE paymentReference = ? AND paymentConfirmedAt IS NOT NULL) RETURNING *`,
+    bindings: [reference, reference, new Date().toISOString(), id, Number(staffEntered), reference,
+      expectedVersion ?? null, expectedVersion ?? null, reference],
+  }
+}
+
+function unchangedPayment(row, { reference, staffEntered, expectedVersion }, address) {
+  if (!row) throw new ApiError(404, 'Commande introuvable.')
+  if (!row.orangeMoneyNumber || row.status === 'cancelled') throw new ApiError(409, paymentUnavailable)
+  if (row.paymentConfirmedAt) {
+    if (row.paymentReference === reference) return formatStaffOrder(row, address)
+    throw new ApiError(409, paymentUnavailable)
+  }
+  if ((!staffEntered && row.paymentReference !== reference) || row.status !== 'received') {
+    throw new ApiError(409, paymentUnavailable)
+  }
+  if (expectedVersion !== undefined && row.statusVersion !== expectedVersion) {
+    throw new ApiError(409, 'Cette commande a changé. Vérifiez son statut avant de réessayer.', { code: 'order_status_changed' })
+  }
+  throw new ApiError(409, 'Ce transfert a déjà été validé pour une autre commande.')
+}
+
+function refundUpdate(id, { verified, expectedVersion }) {
+  if (verified !== true) throw new ApiError(400, 'Confirmez que le remboursement a été vérifié dans Orange Money.')
+  checkedVersion(expectedVersion)
+  return {
+    sql: `UPDATE orders SET refundRecordedAt = ?, statusVersion = statusVersion + 1
+      WHERE id = ? AND status = 'cancelled' AND paymentConfirmedAt IS NOT NULL AND orangeMoneyNumber IS NOT NULL
+        AND orangeMoneyNumber != ? AND refundRecordedAt IS NULL AND statusVersion = ? RETURNING *`,
+    bindings: [new Date().toISOString(), id, demoOrangeMoneyNumber, expectedVersion],
+  }
+}
+
+function unchangedRefund(row, { expectedVersion }, address) {
+  if (!row) throw new ApiError(404, 'Commande introuvable.')
+  if (row.refundRecordedAt) return formatStaffOrder(row, address)
+  if (row.statusVersion !== expectedVersion) {
+    throw new ApiError(409, 'Cette commande a changé. Vérifiez son statut avant de réessayer.', { code: 'order_status_changed' })
+  }
+  throw new ApiError(409, 'Aucun remboursement n’est à consigner pour cette commande.')
+}
+
 function formatTrackingOrder(row, address) {
   const order = formatOrder(row, address, true)
-  if (row.phone) {
-    delete order.name
-    order.inAccount = true
-  }
+  if (row.phone) delete order.name
+  if (row.customerId != null) order.inAccount = true
   return order
 }
 
@@ -246,9 +325,35 @@ function customerPhone(value) {
   const cleaned = input.replace(/[\s().-]/g, '').replace(/^00/, '+')
   const phone = /^[26][0-9]{8}$/.test(cleaned) ? `+237${cleaned}` : cleaned
   if (input.length > 50 || !/^\+[1-9][0-9]{6,14}$/.test(phone)) {
-    throw new ApiError(400, 'Saisissez un numéro de téléphone avec l’indicatif du pays.')
+    throw new ApiError(400, 'Vérifiez l’indicatif sélectionné et le numéro de téléphone.', {
+      code: 'invalid_phone', field: 'phone',
+    })
   }
   return phone
+}
+
+// Format check for new numbers only. Existing accounts keep signing in with whatever number they were created with.
+function validPhone(phone) {
+  return parsePhoneNumberFromString(phone)?.isValid() === true
+}
+
+function invalidPhone() {
+  return new ApiError(400, 'Ce numéro de téléphone n’est pas valide pour son pays. Vérifiez l’indicatif et le format.', {
+    code: 'invalid_phone', field: 'phone',
+  })
+}
+
+function newCustomerPhone(value) {
+  const phone = customerPhone(value)
+  if (!validPhone(phone)) throw invalidPhone()
+  return phone
+}
+
+function checkoutGuest({ guest }) {
+  if (guest !== undefined && typeof guest !== 'boolean') {
+    throw new ApiError(400, 'Choisissez de commander avec ou sans compte.')
+  }
+  return guest === true
 }
 
 function customerProfile(customer) {
@@ -264,12 +369,13 @@ function newCustomerPassword(value) {
   return value
 }
 
-const checkoutAccountExists = 'Ce numéro est déjà associé à un compte. Connectez-vous pour continuer.'
+const checkoutAccountExists = 'Ce numéro est déjà associé à un compte. Connectez-vous ou commandez en invité.'
 const invalidCustomerLogin = 'Numéro de téléphone ou mot de passe incorrect.'
 
 export {
   ApiError, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder, formatTrackingOrder, hashPassword,
-  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orangeMoneyRecipient, orderInput, orderStatusUpdate,
-  readPaymentReference, requiredText, unchangedStaffOrder,
+  checkoutAccountExists, checkoutGuest, invalidCustomerLogin, invalidPhone, newCustomerPassword, newCustomerPhone,
+  orangeMoneyRecipient, orderInput, orderStatusUpdate, paymentConfirmation, paymentConfirmationUpdate,
+  readPaymentReference, refundUpdate, requiredText, unchangedPayment, unchangedRefund, unchangedStaffOrder, validPhone,
   maxProductBodyBytes, productChanges, productFields, productPhotoHeaders, productPhotoRoute, productValues,
 }

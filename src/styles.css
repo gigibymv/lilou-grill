@@ -52,8 +52,19 @@ button:disabled { cursor: not-allowed; }
 a { color: inherit; text-decoration: none; }
 img { display: block; max-width: 100%; }
 
+/* Keyboard focus: a solid ring that reads on light surfaces, and a light one on the dark shop header, hero and footer. */
+:root { --focus-ring: var(--dark); }
+body:has(.shop) :is(.site-header, .hero, .site-footer) { --focus-ring: var(--yellow); }
+
+:is(a, button, input, select, summary, textarea):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Text fields always match :focus-visible, even after a mouse click: keep one contour by hugging the border. */
+:is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus-visible { outline-offset: 0; }
+
 :is(a, button, input:not([type="checkbox"]), select, summary, textarea):focus-visible {
-  outline: 0;
   background-color: var(--focus);
   color: var(--ink);
 }
@@ -242,6 +253,13 @@ html:has(.cart-shortcut) {
 }
 
 .cart-shortcut .cart-count-heat { border-radius: inherit; }
+
+/* The floating cart sits over both the dark page and the light menu panel: yellow band inside, dark ring outside. */
+.cart-shortcut:focus-visible {
+  outline-color: var(--dark);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--yellow);
+}
 body:has(.cart-shortcut) .footer-inner { padding-block-end: var(--cart-shortcut-clearance); }
 
 .hero {
@@ -262,8 +280,29 @@ body:has(.cart-shortcut) .footer-inner { padding-block-end: var(--cart-shortcut-
   text-wrap: balance;
 }
 
-.hero-specialties {
+.hero-specialties-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
   margin: 12px 0 20px;
+}
+
+.hero-motion-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--page-line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--yellow);
+}
+
+.hero-specialties {
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--yellow);
   font-size: clamp(1.625rem, 3.1vw, 2.5rem);
   font-weight: 620;
@@ -282,21 +321,22 @@ body:has(.cart-shortcut) .footer-inner { padding-block-end: var(--cart-shortcut-
 
 .hero-specialties-repeat { display: none; }
 
+/* The scrolling words stop, and all of them show at once, when the visitor pauses them (data-paused). */
 @media (prefers-reduced-motion: no-preference) {
-  .hero-specialties {
+  .hero-specialties:not([data-paused]) {
     block-size: 1.28em;
     overflow: hidden;
   }
 
-  .hero-specialties-list {
+  .hero-specialties:not([data-paused]) .hero-specialties-list {
     display: block;
-    animation: hero-specialties-scroll 14.4s cubic-bezier(.23, 1, .32, 1) infinite;
+    animation: hero-specialties-scroll 10.8s cubic-bezier(.23, 1, .32, 1) infinite;
   }
 
-  .hero-specialties-repeat { display: list-item; }
+  .hero-specialties:not([data-paused]) .hero-specialties-repeat { display: list-item; }
 
   @supports (background-clip: text) {
-    .hero-specialties li span {
+    .hero-specialties:not([data-paused]) li span {
       display: inline-block;
       background: linear-gradient(112deg, #f4cc31 5%, #ffe6a1 29%, #ff9d70 49%, #faba71 68%, #a7cd8b 91%, #f4cc31);
       background-size: 220% 100%;
@@ -307,11 +347,10 @@ body:has(.cart-shortcut) .footer-inner { padding-block-end: var(--cart-shortcut-
   }
 
   @keyframes hero-specialties-scroll {
-    0%, 22.5% { transform: translateY(0); }
-    25%, 47.5% { transform: translateY(-1.28em); }
-    50%, 72.5% { transform: translateY(-2.56em); }
-    75%, 97.5% { transform: translateY(-3.84em); }
-    100% { transform: translateY(-5.12em); }
+    0%, 30% { transform: translateY(0); }
+    33.333%, 63.333% { transform: translateY(-1.28em); }
+    66.667%, 96.667% { transform: translateY(-2.56em); }
+    100% { transform: translateY(-3.84em); }
   }
 
   @keyframes hero-flame-ink {
@@ -447,10 +486,8 @@ body:has(.shop) .header-inner { border-color: transparent; }
   .hero-copy { grid-area: intro; }
   .hero-order { grid-area: order; }
   .hero h1 { font-size: clamp(2.125rem, 9.6vw, 3rem); }
-  .hero-specialties {
-    margin: 8px 0 0;
-    font-size: clamp(1.4375rem, 6.4vw, 1.875rem);
-  }
+  .hero-specialties-row { margin: 8px 0 0; }
+  .hero-specialties { font-size: clamp(1.4375rem, 6.4vw, 1.875rem); }
   .hero-pickup { margin-top: 12px; }
   .hero-photo img { aspect-ratio: 1.45; }
 }

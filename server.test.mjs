@@ -338,7 +338,7 @@ test('customer history stays private across accounts, browsers and a server rest
     assert.deepEqual((await claim(guestOrder.token, first)).body, { order: guestOrder })
     assert.deepEqual((await claim(guestOrder.token, first)).body, { order: guestOrder })
     assert.equal((await claim(guestOrder.token, second)).status, 404)
-    assert.deepEqual((await app.request(`/api/orders/${guestOrder.token}`)).body, { order: guestOrder })
+    assert.deepEqual((await app.request(`/api/orders/${guestOrder.token}`)).body, { order: { ...guestOrder, inAccount: true } })
 
     const login = await app.request('/api/customer/login', {
       method: 'POST', body: { phone: '001 202 555 0142', password: customerPassword },
@@ -431,6 +431,179 @@ test('an existing SQLite database keeps guest orders and edits through catalog m
   } finally {
     await demo.stop()
   }
+})
+
+test('an existing account number can order as a guest without joining or exposing that account', async (t) => {
+  const app = await start()
+  t.after(app.stop)
+  const owner = await registerCustomer(app, 'Awa', '+12025550142')
+  const browser = await app.request('/api/checkout/session')
+  const cookie = browser.cookie.split(';')[0]
+  const otherBrowser = (await app.request('/api/checkout/session')).cookie.split(';')[0]
+  const place = (body, session = cookie) => app.request('/api/checkout', { method: 'POST', body, cookie: session })
+  const body = { ...checkout(), name: 'Binta', phone: '+1 202 555 0142' }
+  const staff = await signIn(app)
+
+  const refused = await place(body)
+  assert.equal(refused.status, 409)
+  assert.equal(refused.body.code, 'checkout_account_exists')
+  assert.equal((await app.request('/api/admin/orders', { cookie: staff })).body.orders.length, 0)
+
+  const guestBody = { ...body, guest: true }
+  const submitted = await Promise.all([place(guestBody), place(guestBody)])
+  assert.deepEqual(submitted.map(({ status }) => status).sort(), [200, 201])
+  assert.deepEqual(submitted[0].body, submitted[1].body)
+  const { order } = submitted[0].body
+  assert.equal(order.name, 'Binta')
+
+  // The replay stays tied to the anonymous browser that started it, and to the same request.
+  const stolen = await place(guestBody, otherBrowser)
+  assert.equal(stolen.status, 409)
+  assert.equal(stolen.body.code, 'request_conflict')
+  assert.equal(stolen.body.order, undefined)
+  assert.equal((await place(body)).body.code, 'request_conflict')
+  assert.equal((await app.request('/api/orders', { method: 'POST', body: { ...checkout(), requestId: body.requestId, name: 'Binta' } })).status, 409)
+
+  assert.deepEqual((await app.request('/api/customer/session', { cookie })).body, { customer: null })
+  assert.deepEqual((await app.request('/api/customer/orders', { cookie: owner })).body.orders, [])
+  const tracking = (await app.request(`/api/orders/${order.token}`)).body.order
+  assert.equal(tracking.phone, undefined)
+  assert.equal(tracking.name, undefined)
+  assert.equal(tracking.inAccount, undefined)
+  const staffOrder = (await app.request('/api/admin/orders', { cookie: staff })).body.orders[0]
+  assert.equal(staffOrder.phone, '+12025550142')
+
+  // Only the private link attaches the order, from a signed-in session.
+  const claimed = await app.request('/api/customer/orders/claim', { method: 'POST', body: { token: order.token }, cookie: owner })
+  assert.equal(claimed.status, 200)
+  assert.equal((await app.request(`/api/orders/${order.token}`)).body.order.inAccount, true)
+
+  // A guest choice with an unused number does not create the account either.
+  const fresh = { ...checkout(), name: 'Cora', phone: '+1 202 555 0199', guest: true }
+  assert.equal((await place(fresh, otherBrowser)).status, 201)
+  assert.deepEqual((await app.request('/api/customer/session', { cookie: otherBrowser })).body, { customer: null })
+  const cora = await registerCustomer(app, 'Cora', '+12025550199')
+  assert.deepEqual((await app.request('/api/customer/orders', { cookie: cora })).body.orders, [])
+  assert.equal((await place({ ...fresh, requestId: checkout().requestId }, cora)).status, 201)
+  assert.deepEqual((await app.request('/api/customer/orders', { cookie: cora })).body.orders, [])
+})
+
+test('new numbers must match their country format while existing accounts keep their access', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'lilou-phone-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const dbPath = join(directory, 'orders.sqlite')
+  await (await start({ dbPath })).stop()
+  const salt = randomBytes(16)
+  const legacyPhone = '+1123456789'
+  const legacy = new DatabaseSync(dbPath)
+  legacy.prepare('INSERT INTO customers (id, name, identifier, salt, passwordHash) VALUES (1, ?, ?, ?, ?)')
+    .run('Awa', legacyPhone, salt, await hashPassword(customerPassword, salt))
+  legacy.close()
+
+  const app = await start({ dbPath })
+  t.after(app.stop)
+  for (const phone of ['+237 12345', '+33 12345678']) {
+    const refused = await app.request('/api/customer/register', {
+      method: 'POST', body: { name: 'Binta', phone, password: customerPassword },
+    })
+    assert.equal(refused.status, 400)
+    assert.equal(refused.body.code, 'invalid_phone')
+    assert.equal(refused.body.field, 'phone')
+  }
+  const login = await app.request('/api/customer/login', { method: 'POST', body: { phone: legacyPhone, password: customerPassword } })
+  assert.equal(login.status, 200)
+
+  const session = async () => (await app.request('/api/checkout/session')).cookie.split(';')[0]
+  const place = async (phone, extra = {}) => app.request('/api/checkout', {
+    method: 'POST', cookie: await session(), body: { ...checkout(), name: 'Awa', phone, ...extra },
+  })
+  assert.equal((await place('+237 12345')).body.code, 'invalid_phone')
+  assert.equal((await place(legacyPhone)).body.code, 'checkout_account_exists')
+  assert.equal((await place(legacyPhone, { guest: true })).status, 201)
+  assert.equal((await place('699 01 02 03')).status, 201)
+})
+
+test('staff can enter a verified Orange Money reference and record an off-site refund once', async (t) => {
+  const app = await start({ demo: false, orangeMoneyNumber: '+237 6 00 00 00 00' })
+  t.after(app.stop)
+  const cookie = await signIn(app)
+  const added = await app.request('/api/admin/products', {
+    method: 'POST', cookie, body: {
+      name: 'Sardines', portion: '3 pièces', description: '', image: '/images/maquereau-braise.webp',
+      price: 4000, promoPrice: null, available: true,
+    },
+  })
+  assert.equal(added.status, 201)
+  const order = async () => (await app.request('/api/orders', {
+    method: 'POST', body: checkout({ id: added.body.product.id, price: 4000 }),
+  })).body.order
+  const put = (path, body, session = cookie) => app.request(path, { method: 'PUT', cookie: session, body })
+  const patch = (target, body) => app.request(`/api/admin/orders/${target.id}`, { method: 'PATCH', cookie, body })
+  const report = (target, reference) => app.request(`/api/orders/${target.token}/payment`, { method: 'PUT', body: { reference } })
+
+  const first = await order()
+  const payment = `/api/admin/orders/${first.id}/payment`
+  assert.equal((await report(first, 'wrong-ref')).status, 200)
+  const staffBody = { reference: 'om-staff-1', staffReference: true, expectedVersion: 2 }
+  assert.equal((await put(payment, staffBody, '')).status, 401)
+  assert.equal((await put(payment, { reference: 'om-staff-1', staffReference: true })).status, 400)
+  assert.equal((await report(first, 'wrong-ref-updated')).status, 200)
+  assert.equal((await report(first, 'wrong-ref-updated')).status, 200)
+  const stale = await put(payment, { ...staffBody, expectedVersion: 1 })
+  assert.equal(stale.status, 409)
+  assert.equal(stale.body.code, 'order_status_changed')
+  assert.equal((await put(payment, { reference: 'OM-STAFF-1' })).status, 409)
+  const confirmed = await put(payment, staffBody)
+  assert.equal(confirmed.status, 200)
+  assert.equal(confirmed.body.order.payment.reference, 'OM-STAFF-1')
+  assert.equal(confirmed.body.order.payment.source, 'staff')
+  assert.equal(confirmed.body.order.statusVersion, 3)
+  assert.deepEqual((await put(payment, staffBody)).body, confirmed.body)
+  const second = await order()
+  const duplicate = await put(`/api/admin/orders/${second.id}/payment`, { ...staffBody, expectedVersion: 0 })
+  assert.equal(duplicate.status, 409)
+  assert.match(duplicate.body.error, /déjà été validé/)
+
+  // A paid cancellation first needs a refund, which only staff record after checking it outside the site.
+  const cancelled = await patch(first, { status: 'cancelled', expectedVersion: confirmed.body.order.statusVersion })
+  const pendingRefundVersion = cancelled.body.order.statusVersion
+  assert.equal(cancelled.body.order.payment.refund.status, 'due')
+  assert.equal((await app.request(`/api/orders/${first.token}`)).body.order.payment.refund.status, 'due')
+  const refundPath = `/api/admin/orders/${first.id}/refund`
+  const refundBody = { verified: true, expectedVersion: pendingRefundVersion }
+  assert.equal((await put(refundPath, refundBody, '')).status, 401)
+  assert.equal((await put(refundPath, { expectedVersion: pendingRefundVersion })).status, 400)
+  assert.equal((await put(refundPath, { verified: true })).status, 400)
+  assert.equal((await put(refundPath, { verified: true, expectedVersion: pendingRefundVersion - 1 })).body.code, 'order_status_changed')
+  const refunded = await put(refundPath, refundBody)
+  assert.equal(refunded.status, 200)
+  assert.equal(refunded.body.order.payment.refund.status, 'recorded')
+  assert.equal(refunded.body.order.payment.reference, 'OM-STAFF-1')
+  assert.equal((await put(refundPath, refundBody)).body.order.payment.refund.recordedAt,
+    refunded.body.order.payment.refund.recordedAt)
+  const seen = (await app.request(`/api/orders/${first.token}`)).body.order
+  assert.equal(seen.payment.refund.status, 'recorded')
+  assert.equal(seen.payment.reference, 'OM-STAFF-1')
+  const blocked = await patch(first, { status: 'reactivate', expectedVersion: refunded.body.order.statusVersion })
+  assert.equal(blocked.status, 409)
+  assert.equal(blocked.body.code, 'refund_recorded')
+
+  // Ordinary reactivations and orders that were never paid are unchanged.
+  const third = await order()
+  assert.equal((await report(third, 'OM-THIRD')).status, 200)
+  const thirdPaid = await put(`/api/admin/orders/${third.id}/payment`, { reference: 'OM-THIRD', expectedVersion: 1 })
+  assert.equal(thirdPaid.body.order.payment.source, undefined)
+  const thirdCancelled = await patch(third, { status: 'cancelled', expectedVersion: thirdPaid.body.order.statusVersion })
+  assert.equal(thirdCancelled.body.order.payment.refund.status, 'due')
+  const restored = await patch(third, { status: 'reactivate', expectedVersion: thirdCancelled.body.order.statusVersion })
+  assert.equal(restored.status, 200)
+  assert.equal(restored.body.order.status, 'received')
+  assert.equal(restored.body.order.payment.refund, undefined)
+  const unpaid = await order()
+  const unpaidCancelled = await patch(unpaid, { status: 'cancelled', expectedVersion: 0 })
+  assert.equal(unpaidCancelled.body.order.payment.refund, undefined)
+  assert.equal((await put(`/api/admin/orders/${unpaid.id}/refund`, { verified: true, expectedVersion: 1 })).status, 409)
+  assert.equal((await patch(unpaid, { status: 'reactivate', expectedVersion: 1 })).status, 200)
 })
 
 test('e-mail authentication is disabled without deleting legacy account data', async (t) => {

@@ -1,10 +1,10 @@
 import { Buffer } from 'node:buffer'
 import {
-  ApiError, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder,
-  formatTrackingOrder, maxProductBodyBytes, orangeMoneyRecipient, productChanges, readPaymentReference,
-  productFields, productPhotoHeaders, productPhotoRoute, productValues,
+  ApiError, checkoutGuest, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder,
+  formatTrackingOrder, invalidPhone, maxProductBodyBytes, orangeMoneyRecipient, paymentConfirmation, productChanges,
+  readPaymentReference, productFields, productPhotoHeaders, productPhotoRoute, productValues, validPhone,
 } from '../api-shared.mjs'
-import { createOrder, claimOrder, confirmPayment, reportPayment, updateOrder } from './orders.mjs'
+import { createOrder, claimOrder, confirmPayment, recordRefund, reportPayment, updateOrder } from './orders.mjs'
 import {
   checkoutCookie, checkoutSession, customerAuth, customerLogout, customerSession,
   setCustomerPassword, staffLogin, staffLogout, staffSession,
@@ -117,10 +117,18 @@ async function handleApi(request, env, url) {
   if (method === 'POST' && (pathname === '/api/orders' || pathname === '/api/checkout')) {
     if (!demo && !address) throw new ApiError(503, 'L’adresse de retrait doit être configurée.')
     const body = await readJson(request)
-    const profile = await customerSession(database, request)
-    const checkout = pathname === '/api/checkout'
-      ? { phone: customerPhone(body.phone), ...await checkoutSession(request, env, profile) }
-      : undefined
+    let profile = await customerSession(database, request)
+    let checkout
+    if (pathname === '/api/checkout') {
+      const phone = customerPhone(body.phone)
+      const guest = checkoutGuest(body)
+      // New numbers must match their country format; numbers that already own an account stay usable.
+      if (!validPhone(phone) && !await database.prepare('SELECT 1 FROM customers WHERE identifier = ?').bind(phone).first()) {
+        throw invalidPhone()
+      }
+      if (guest) profile = null
+      checkout = { phone, guest, ...await checkoutSession(request, env, profile) }
+    }
     const { status, order } = await createOrder(database, body, address, profile, listProducts, checkout, recipient)
     return json(status, { order })
   }
@@ -183,8 +191,12 @@ async function handleApi(request, env, url) {
     }
     const orderPaymentRoute = /^\/api\/admin\/orders\/(\d{1,15})\/payment$/.exec(pathname)
     if (method === 'PUT' && orderPaymentRoute) {
-      const { reference } = await readJson(request)
-      return json(200, { order: await confirmPayment(database, Number(orderPaymentRoute[1]), readPaymentReference(reference), address) })
+      const confirmation = paymentConfirmation(await readJson(request))
+      return json(200, { order: await confirmPayment(database, Number(orderPaymentRoute[1]), confirmation, address) })
+    }
+    const orderRefundRoute = /^\/api\/admin\/orders\/(\d{1,15})\/refund$/.exec(pathname)
+    if (method === 'PUT' && orderRefundRoute) {
+      return json(200, { order: await recordRefund(database, Number(orderRefundRoute[1]), await readJson(request), address) })
     }
     if (pathname === '/api/admin/products') {
       if (method === 'GET') return json(200, { products: await listProducts(database) })

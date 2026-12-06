@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url'
 import { demoProducts, demoSides, legacyDemoProductsSnapshot } from './seed.mjs'
 import {
   ApiError, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder, formatTrackingOrder, hashPassword,
-  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orangeMoneyRecipient, orderInput, orderStatusUpdate,
-  readPaymentReference, requiredText,
-  unchangedStaffOrder, maxProductBodyBytes,
+  checkoutAccountExists, checkoutGuest, invalidCustomerLogin, invalidPhone, newCustomerPassword, newCustomerPhone,
+  orangeMoneyRecipient, orderInput, orderStatusUpdate, paymentConfirmation, paymentConfirmationUpdate,
+  readPaymentReference, refundUpdate, requiredText,
+  unchangedPayment, unchangedRefund, unchangedStaffOrder, validPhone, maxProductBodyBytes,
   productChanges, productFields, productPhotoHeaders, productPhotoRoute, productValues,
 } from './api-shared.mjs'
 
@@ -164,8 +165,11 @@ function openDatabase(filename, demo) {
     if (!productColumns.some(({ name }) => name === 'photo')) {
       database.exec('ALTER TABLE products ADD COLUMN photo TEXT')
     }
-    for (const column of ['orangeMoneyNumber', 'paymentReference', 'paymentConfirmedAt']) {
+    for (const column of ['orangeMoneyNumber', 'paymentReference', 'paymentConfirmedAt', 'guestSessionHash', 'refundRecordedAt']) {
       if (!columns.some(({ name }) => name === column)) database.exec(`ALTER TABLE orders ADD COLUMN ${column} TEXT`)
+    }
+    if (!columns.some(({ name }) => name === 'paymentSource')) {
+      database.exec("ALTER TABLE orders ADD COLUMN paymentSource TEXT CHECK (paymentSource IN ('customer', 'staff'))")
     }
     database.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS confirmed_payment_reference
@@ -201,23 +205,27 @@ function products(database) {
 
 function createOrder(database, body, address, customer, checkout = {}, orangeMoneyNumber) {
   const { name, requestId, lines } = orderInput({ ...body, name: body.name ?? customer?.name })
-  const { phone = null, sessionHash } = checkout
+  const { phone = null, sessionHash, guest = false } = checkout
   const sorted = [...lines].sort((a, b) => a.id.localeCompare(b.id))
-  const requestHash = digest(JSON.stringify({ name, sorted, ...(phone && { phone }) })).toString('hex')
+  const requestHash = digest(JSON.stringify({ name, sorted, ...(phone && { phone }), ...(guest && { guest }) })).toString('hex')
   return transaction(database, () => {
-    const currentSession = sessionHash && database.prepare(
+    const currentSession = !guest && sessionHash && database.prepare(
       'SELECT customerId FROM customer_sessions WHERE tokenHash = ? AND expiresAt > ?',
     ).get(sessionHash, Date.now())
     let customerId = customer?.id ?? currentSession?.customerId ?? null
+    // A guest attempt belongs to the anonymous browser session that started it, even though customerId stays NULL.
+    const guestOwner = guest ? sessionHash : null
     const existing = database.prepare('SELECT * FROM orders WHERE requestId = ?').get(requestId)
     if (existing) {
-      if (existing.requestHash !== requestHash || existing.customerId !== customerId) {
+      if (existing.requestHash !== requestHash || existing.customerId !== customerId ||
+          (existing.guestSessionHash ?? null) !== guestOwner) {
         throw new ApiError(409, 'Cette référence correspond déjà à une autre demande.', { code: 'request_conflict' })
       }
       return { order: formatOrder(existing, address, true), status: 200 }
     }
 
-    if (sessionHash && !customerId && database.prepare('SELECT 1 FROM customers WHERE identifier = ?').get(phone)) {
+    const createsAccount = sessionHash && !customerId && !guest
+    if (createsAccount && database.prepare('SELECT 1 FROM customers WHERE identifier = ?').get(phone)) {
       throw new ApiError(409, checkoutAccountExists, { code: 'checkout_account_exists' })
     }
     const getProduct = database.prepare('SELECT name, portion, price, promoPrice, available FROM products WHERE id = ?')
@@ -235,7 +243,7 @@ function createOrder(database, body, address, customer, checkout = {}, orangeMon
     const token = randomBytes(24).toString('base64url')
     const items = JSON.stringify(snapshots)
     const createdAt = new Date().toISOString()
-    if (sessionHash && !customerId) {
+    if (createsAccount) {
       const nextCustomer = database.prepare(`
         INSERT INTO customers (name, identifier, salt, passwordHash, hasPassword)
         VALUES (?, ?, randomblob(16), randomblob(64), 0) RETURNING id
@@ -247,9 +255,10 @@ function createOrder(database, body, address, customer, checkout = {}, orangeMon
       `).run(sessionHash, customerId, Date.now() + customerSessionLength)
     }
     const result = database.prepare(`
-      INSERT INTO orders (name, token, requestId, requestHash, status, total, items, createdAt, customerId, phone, orangeMoneyNumber)
-      VALUES (?, ?, ?, ?, 'received', ?, ?, ?, ?, ?, ?)
-    `).run(name, token, requestId, requestHash, total, items, createdAt, customerId, phone, orangeMoneyNumber)
+      INSERT INTO orders (name, token, requestId, requestHash, status, total, items, createdAt, customerId, phone, orangeMoneyNumber,
+        guestSessionHash)
+      VALUES (?, ?, ?, ?, 'received', ?, ?, ?, ?, ?, ?, ?)
+    `).run(name, token, requestId, requestHash, total, items, createdAt, customerId, phone, orangeMoneyNumber, guestOwner)
     const row = { id: result.lastInsertRowid, name, token, status: 'received', total, items, createdAt, orangeMoneyNumber }
     return { order: formatOrder(row, address, true), status: 201 }
   })
@@ -288,30 +297,30 @@ function reportPayment(database, token, reference, address) {
     if (!row.orangeMoneyNumber || row.status !== 'received' || row.paymentConfirmedAt) {
       throw new ApiError(409, 'Cette commande ne peut plus recevoir de référence de paiement.')
     }
-    database.prepare('UPDATE orders SET paymentReference = ? WHERE id = ?').run(reference, row.id)
-    return formatTrackingOrder({ ...row, paymentReference: reference }, address)
+    if (row.paymentReference === reference) return formatTrackingOrder(row, address)
+    const updated = database.prepare(`UPDATE orders SET paymentReference = ?, statusVersion = statusVersion + 1
+      WHERE id = ? RETURNING *`).get(reference, row.id)
+    return formatTrackingOrder(updated, address)
   })
 }
 
-function confirmPayment(database, id, reference, address) {
+function confirmPayment(database, id, confirmation, address) {
+  const update = paymentConfirmationUpdate(id, confirmation)
   return transaction(database, () => {
+    const updated = database.prepare(update.sql).get(...update.bindings)
+    if (updated) return formatStaffOrder(updated, address)
     const row = database.prepare('SELECT * FROM orders WHERE id = ?').get(id)
-    if (!row) throw new ApiError(404, 'Commande introuvable.')
-    if (!row.orangeMoneyNumber || row.status === 'cancelled' || row.paymentReference !== reference) {
-      throw new ApiError(409, 'La référence de paiement n’est plus disponible. Actualisez la commande.')
-    }
-    if (row.paymentConfirmedAt) return formatStaffOrder(row, address)
-    if (row.status !== 'received') {
-      throw new ApiError(409, 'La référence de paiement n’est plus disponible. Actualisez la commande.')
-    }
-    const used = database.prepare(`
-      SELECT 1 FROM orders WHERE paymentReference = ? AND paymentConfirmedAt IS NOT NULL
-    `).get(reference)
-    if (used) throw new ApiError(409, 'Ce transfert a déjà été validé pour une autre commande.')
-    const paymentConfirmedAt = new Date().toISOString()
-    const updated = database.prepare(`UPDATE orders SET paymentConfirmedAt = ?, statusVersion = statusVersion + 1
-      WHERE id = ? RETURNING *`).get(paymentConfirmedAt, id)
-    return formatStaffOrder(updated, address)
+    return unchangedPayment(row, confirmation, address)
+  })
+}
+
+function recordRefund(database, id, change, address) {
+  const update = refundUpdate(id, change)
+  return transaction(database, () => {
+    const updated = database.prepare(update.sql).get(...update.bindings)
+    if (updated) return formatStaffOrder(updated, address)
+    const row = database.prepare('SELECT * FROM orders WHERE id = ?').get(id)
+    return unchangedRefund(row, change, address)
   })
 }
 
@@ -454,7 +463,7 @@ export function createApp({
 
   async function customerAuth(request, response, registering) {
     const body = await readJson(request)
-    const identifier = customerPhone(body.phone ?? body.identifier)
+    const identifier = (registering ? newCustomerPhone : customerPhone)(body.phone ?? body.identifier)
     const name = registering ? requiredText(body.name, 'Le nom complet', 100) : null
     const { password } = body
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
@@ -522,11 +531,19 @@ export function createApp({
       }
       if (method === 'POST' && (pathname === '/api/orders' || pathname === '/api/checkout')) {
         const body = await readJson(request)
-        const customer = authenticatedCustomer(database, request)
+        let customer = authenticatedCustomer(database, request)
         let checkout
         if (pathname === '/api/checkout') {
           checkout = { phone: customerPhone(body.phone) }
+          const guest = checkoutGuest(body)
+          // New numbers must match their country format; numbers that already own an account stay usable.
+          if (!validPhone(checkout.phone) &&
+              !database.prepare('SELECT 1 FROM customers WHERE identifier = ?').get(checkout.phone)) {
+            throw invalidPhone()
+          }
+          if (guest) customer = null
           if (!customer) {
+            checkout.guest = guest
             checkout.sessionHash = customerSessionHash(request)
             if (!checkout.sessionHash) {
               throw new ApiError(409, 'Rouvrez le panier pour confirmer la commande.', { code: 'checkout_session' })
@@ -619,8 +636,12 @@ export function createApp({
         }
         const orderPaymentRoute = /^\/api\/admin\/orders\/(\d{1,15})\/payment$/.exec(pathname)
         if (method === 'PUT' && orderPaymentRoute) {
-          const { reference } = await readJson(request)
-          const order = confirmPayment(database, Number(orderPaymentRoute[1]), readPaymentReference(reference), address)
+          const order = confirmPayment(database, Number(orderPaymentRoute[1]), paymentConfirmation(await readJson(request)), address)
+          return send(response, 200, { order })
+        }
+        const orderRefundRoute = /^\/api\/admin\/orders\/(\d{1,15})\/refund$/.exec(pathname)
+        if (method === 'PUT' && orderRefundRoute) {
+          const order = recordRefund(database, Number(orderRefundRoute[1]), await readJson(request), address)
           return send(response, 200, { order })
         }
         if (pathname === '/api/admin/products') {

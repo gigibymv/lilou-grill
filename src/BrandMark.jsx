@@ -16,23 +16,27 @@ const contour = [
 
 const clamp = (value) => Math.min(1, Math.max(0, value));
 
-function sway(x, y, seconds) {
+// The flame moves for a short entrance only, then settles on its canonical shape.
+const entranceSeconds = 4;
+const settleSeconds = 1;
+
+function sway(x, y, seconds, amount) {
   const height = clamp((140 - y) / 125);
   const lean = Math.sin(seconds * 3.1) * 7 + Math.sin(seconds * 5.2 + 0.8) * 2.3;
   const ripple = Math.sin(seconds * 7.7 - height * 4.3) * 3.3;
   const stretch = Math.sin(seconds * 3.8 - height * 1.8) * 4.6 + Math.sin(seconds * 5.1) * 2.2;
   const breathe = Math.sin(seconds * 4.2 - height * 3.1) * 0.09;
   return [
-    x + height * (lean + ripple) + (x - 132) * height * breathe,
-    y - height * height * stretch,
+    x + amount * (height * (lean + ripple) + (x - 132) * height * breathe),
+    y - amount * height * height * stretch,
   ];
 }
 
-function burningPath(seconds) {
+function burningPath(seconds, amount) {
   return contour.map(([command, ...coordinates]) => {
     const warped = [];
     for (let index = 0; index < coordinates.length; index += 2) {
-      warped.push(...sway(coordinates[index], coordinates[index + 1], seconds)
+      warped.push(...sway(coordinates[index], coordinates[index + 1], seconds, amount)
         .map((value) => Math.round(value * 100) / 100));
     }
     return command + warped.join(' ');
@@ -40,19 +44,20 @@ function burningPath(seconds) {
 }
 
 function paintFrame(seconds, flame, flameClip, heat, embers) {
-  const path = burningPath(seconds);
+  const amount = clamp((entranceSeconds - seconds) / settleSeconds);
+  const path = burningPath(seconds, amount);
   flame.setAttribute('d', path);
   flameClip.setAttribute('d', path);
   heat.setAttribute('cx', 133 + 5 * Math.sin(seconds * 4.1));
   heat.setAttribute('cy', 111 + 12 * Math.sin(seconds * 3.0 + 1.2));
-  heat.setAttribute('opacity', 0.43 + 0.21 * Math.sin(seconds * 4.4 + 0.6));
+  heat.setAttribute('opacity', amount * (0.43 + 0.21 * Math.sin(seconds * 4.4 + 0.6)));
 
   embers.forEach((ember, index) => {
     const period = index ? 3.52 : 2.84;
     const age = (seconds + index * 1.53) % period;
     const life = index ? 0.75 : 0.94;
     const ratio = clamp(age / life);
-    const opacity = age < life ? Math.sin(Math.PI * ratio) * (index ? 0.66 : 0.8) : 0;
+    const opacity = age < life ? amount * Math.sin(Math.PI * ratio) * (index ? 0.66 : 0.8) : 0;
     ember.setAttribute('cx', 143 + index * 7 + ratio * (index ? 14 : -9) + 2.2 * Math.sin(ratio * 7));
     ember.setAttribute('cy', 66 - ratio * (index ? 28 : 48));
     ember.setAttribute('opacity', opacity);
@@ -80,6 +85,7 @@ export default function BrandMark({ reducedMotion }) {
     let frame = null;
     let lastTime = null;
     let seconds = 0;
+    let settled = false;
 
     function stop() {
       if (frame !== null) cancelAnimationFrame(frame);
@@ -87,16 +93,29 @@ export default function BrandMark({ reducedMotion }) {
       lastTime = null;
     }
 
+    function settle() {
+      settled = true;
+      shape.setAttribute('d', canonicalPath);
+      mask.setAttribute('d', canonicalPath);
+      core.setAttribute('opacity', '0');
+      embers.forEach((ember) => ember.setAttribute('opacity', '0'));
+    }
+
     function tick(now) {
       frame = null;
       if (!visible || document.hidden) return;
       if (lastTime !== null) seconds += Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
+      if (seconds >= entranceSeconds) {
+        settle();
+        return;
+      }
       paintFrame(seconds, shape, mask, core, embers);
       frame = requestAnimationFrame(tick);
     }
 
     function sync() {
+      if (settled) return;
       if (!visible || document.hidden) stop();
       else if (frame === null) {
         mark.setAttribute('data-words-enter', '');

@@ -317,6 +317,21 @@
   text-align: right;
 }
 
+.lg-admin-reference-form {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.lg-admin-order-actions .lg-admin-reference-form p { text-align: left; }
+
+.lg-admin-reference-form > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .lg-admin-products {
   display: grid;
   margin: 0;

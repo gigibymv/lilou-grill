@@ -1,6 +1,8 @@
 import { Buffer } from 'node:buffer'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { ApiError, customerPhone, customerProfile, invalidCustomerLogin, newCustomerPassword, requiredText } from '../api-shared.mjs'
+import {
+  ApiError, customerPhone, customerProfile, invalidCustomerLogin, newCustomerPassword, newCustomerPhone, requiredText,
+} from '../api-shared.mjs'
 
 const staff = { name: 'lilou_session', path: '/api/admin', age: 8 * 60 * 60 }
 const customer = { name: 'lilou_customer', path: '/api', age: 30 * 24 * 60 * 60 }
@@ -120,7 +122,7 @@ export async function customerLogout(database, request) {
 }
 
 export async function customerAuth(database, request, env, body, registering) {
-  const identifier = customerPhone(body.phone ?? body.identifier)
+  const identifier = (registering ? newCustomerPhone : customerPhone)(body.phone ?? body.identifier)
   const name = registering ? requiredText(body.name, 'Le nom complet', 100) : null
   const { password } = body
   if (typeof password !== 'string' || password.length < 8 || password.length > 128) {

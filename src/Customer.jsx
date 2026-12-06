@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, LogOut, RefreshCw } from 'lucide-react';
 import { api, money, orderStatus } from './shared.js';
-import PhoneField, { normalizePhoneInput } from './PhoneField.jsx';
+import PhoneField, { normalizePhoneInput, phoneIsValid } from './PhoneField.jsx';
 import './customer.css';
 
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
@@ -21,15 +21,24 @@ function orderToken(value) {
 function AccountForm({ onAuthenticated, offeredOrder }) {
   const [registering, setRegistering] = useState(false);
   const [phone, setPhone] = useState('');
+  const [phoneError, setPhoneError] = useState('');
+  const [checkPhone, setCheckPhone] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
+    // Only new accounts need a valid format; sign-in keeps accepting the number an older account was created with.
+    if (registering && !phoneIsValid(phone)) {
+      setCheckPhone(true);
+      document.getElementById('customer-phone')?.focus();
+      return;
+    }
     const form = new FormData(event.currentTarget);
     const body = { ...Object.fromEntries(form), phone: normalizePhoneInput(phone) };
     setError('');
+    setPhoneError('');
     setBusy(true);
     try {
       const { customer } = await api(registering ? '/api/customer/register' : '/api/customer/login', {
@@ -37,7 +46,8 @@ function AccountForm({ onAuthenticated, offeredOrder }) {
       });
       onAuthenticated(customer);
     } catch (failure) {
-      setError(failure.message);
+      if (failure.data?.field === 'phone') setPhoneError(failure.message);
+      else setError(failure.message);
     } finally {
       setBusy(false);
     }
@@ -59,7 +69,11 @@ function AccountForm({ onAuthenticated, offeredOrder }) {
             </div>
           )}
           <div className="customer-field">
-            <PhoneField id="customer-phone" value={phone} onChange={setPhone} disabled={busy} />
+            <PhoneField id="customer-phone" value={phone} disabled={busy} validate={registering}
+              showError={checkPhone} error={phoneError} onChange={(value) => {
+                setPhone(value);
+                setPhoneError('');
+              }} />
           </div>
           <div className="customer-field">
             <label htmlFor="customer-password">Mot de passe</label>
@@ -78,6 +92,8 @@ function AccountForm({ onAuthenticated, offeredOrder }) {
         <button className="customer-text-action" type="button" disabled={busy} onClick={() => {
           setRegistering(!registering);
           setError('');
+          setPhoneError('');
+          setCheckPhone(false);
         }}>{registering ? 'Me connecter' : 'Créer un compte'}</button>
       </div>
     </section>
@@ -135,7 +151,7 @@ function SaveOrder({ initialToken, onSaved, onExpired }) {
   );
 }
 
-function AccountPassword({ onSaved }) {
+function AccountPassword({ onSaved, passwordField }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -162,7 +178,7 @@ function AccountPassword({ onSaved }) {
       <form onSubmit={save}>
         <div className="customer-field">
           <label htmlFor="new-account-password">Mot de passe</label>
-          <input id="new-account-password" type="password" name="password" autoComplete="new-password"
+          <input ref={passwordField} id="new-account-password" type="password" name="password" autoComplete="new-password"
             minLength={8} maxLength={128} aria-describedby="new-account-password-help" required />
           <p id="new-account-password-help" className="customer-hint">8 caractères minimum.</p>
         </div>
@@ -291,9 +307,16 @@ export default function Customer() {
   const [customer, setCustomer] = useState(undefined);
   const [sessionError, setSessionError] = useState('');
   const [signingOut, setSigningOut] = useState(false);
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+  const passwordField = useRef(null);
   const initialToken = orderToken(
     new URLSearchParams(window.location.hash.slice(1)).get('commande') ?? '',
   );
+
+  useEffect(() => {
+    // Link from the order tracking page: land on the password field of the active session.
+    if (customer?.needsPassword && window.location.hash === '#mot-de-passe') passwordField.current?.focus();
+  }, [customer?.needsPassword]);
 
   const loadSession = useCallback(async () => {
     setSessionError('');
@@ -308,11 +331,23 @@ export default function Customer() {
   useEffect(() => { loadSession(); }, [loadSession]);
   const expire = useCallback(() => setCustomer(null), []);
 
+  function askSignOut() {
+    // An account created at checkout has no password yet: signing out would lock the customer out of it.
+    if (customer?.needsPassword) setConfirmingSignOut(true);
+    else signOut();
+  }
+
+  function createPassword() {
+    setConfirmingSignOut(false);
+    passwordField.current?.focus();
+  }
+
   async function signOut() {
     setSigningOut(true);
     setSessionError('');
     try {
       await api('/api/customer/logout', { method: 'POST', body: {} });
+      setConfirmingSignOut(false);
       setCustomer(null);
     } catch (error) {
       setSessionError(error.message);
@@ -329,11 +364,22 @@ export default function Customer() {
           {customer && <p>{customer.phone}</p>}
         </div>
         {customer && (
-          <button className="customer-sign-out" type="button" onClick={signOut} disabled={signingOut}>
+          <button className="customer-sign-out" type="button" onClick={askSignOut} disabled={signingOut}>
             <LogOut size={18} aria-hidden="true" /> {signingOut ? 'Déconnexion…' : 'Se déconnecter'}
           </button>
         )}
       </header>
+      {customer && confirmingSignOut && (
+        <div className="customer-signout-warning" role="alert">
+          <p>Ce compte n’a pas encore de mot de passe. Si vous vous déconnectez, vous ne pourrez plus le rouvrir ni retrouver ses commandes depuis cet appareil.</p>
+          <div>
+            <button className="customer-primary action-button" type="button" onClick={createPassword}>Définir un mot de passe</button>
+            <button className="customer-text-action" type="button" onClick={signOut} disabled={signingOut}>
+              {signingOut ? 'Déconnexion…' : 'Me déconnecter quand même'}
+            </button>
+          </div>
+        </div>
+      )}
       {sessionError && (
         <div className="customer-session-error" role="alert">
           <p className="customer-error">{sessionError}</p>
@@ -344,7 +390,7 @@ export default function Customer() {
       {customer === null && <AccountForm onAuthenticated={setCustomer} offeredOrder={initialToken} />}
       {customer && (
         <OrderHistory onExpired={expire} initialToken={initialToken}>
-          {customer.needsPassword && <AccountPassword onSaved={setCustomer} />}
+          {customer.needsPassword && <AccountPassword onSaved={setCustomer} passwordField={passwordField} />}
         </OrderHistory>
       )}
     </main>

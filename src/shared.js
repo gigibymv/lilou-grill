@@ -16,8 +16,15 @@ export const statuses = {
   cancelled: 'Annulée',
 };
 
+export const refundLabels = {
+  due: 'Remboursement à traiter',
+  recorded: 'Remboursement consigné',
+};
+
 export function orderStatus(order) {
   if (order.status === 'received' && order.payment && !order.payment.confirmedAt) return 'En attente de paiement';
+  const refund = order.payment?.refund;
+  if (order.status === 'cancelled' && refund) return `${statuses.cancelled} · ${refundLabels[refund.status].toLowerCase()}`;
   return statuses[order.status];
 }
 
