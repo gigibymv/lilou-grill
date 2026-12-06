@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDown, MapPin, Minus, Plus, ShoppingBag, UserRound, X } from 'lucide-react';
+import { ArrowDown, ChevronDown, MapPin, Minus, Plus, ShoppingBag, UserRound, X } from 'lucide-react';
 import Customer from './Customer.jsx';
 import Admin from './Admin.jsx';
 import BrandMark from './BrandMark.jsx';
@@ -201,10 +201,14 @@ function Showcase({ onSelect, address }) {
             Voir le menu <ArrowDown size={18} aria-hidden="true" />
           </a>
           {address && (
-            <p className="hero-pickup">
-              <MapPin size={16} aria-hidden="true" />
-              <span>Retrait · {address}</span>
-            </p>
+            <details className="hero-pickup">
+              <summary>
+                <MapPin size={14} aria-hidden="true" />
+                <span>Retrait à Damas, Yaoundé</span>
+                <ChevronDown className="hero-pickup-chevron" size={14} aria-hidden="true" />
+              </summary>
+              <p>{address}</p>
+            </details>
           )}
         </div>
       </div>
