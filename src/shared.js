@@ -22,7 +22,7 @@ export function portionText(portion) {
 
 export function customerPortionText(portion) {
   const text = portionText(portion);
-  return /^1\s+(poisson|boisson|bouteille|saucisse)$/i.test(text.trim()) ? '' : text;
+  return /^1\s+(poisson|boisson|bouteille|saucisse|brochette)$/i.test(text.trim()) ? '' : text;
 }
 
 export const statuses = {

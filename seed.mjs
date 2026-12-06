@@ -101,7 +101,7 @@ const demoFish = [
     image: '/images/carpe-braise.webp', prices: [3000, 5000], secondId: 'carpe-braise-3000', available: true,
   },
   {
-    id: 'sol-braise', name: 'Sol braisé', subcategory: 'Sol', image: '',
+    id: 'sol-braise', name: 'Sole braisée', subcategory: 'Sole', image: '',
     prices: [4000, 7000], secondId: 'sol-braise-7000', available: false, description: 'Sur commande via WhatsApp',
   },
 ].flatMap(({ id, prices, secondId, description = '', ...fish }) => prices.map((price, index) => ({
@@ -118,7 +118,7 @@ const demoFish = [
 const sausageComboName = 'Combo saucisse et complément'
 const sausageComboDescription = 'Une saucisse avec des pommes de terre ou du plantain.'
 
-const demoGrillades = [
+const demoMeats = [
   {
     id: 'saucisses-grillees',
     name: 'Une Saucisse simple',
@@ -164,7 +164,7 @@ const demoGrillades = [
     price: 3000,
   },
 ].map((product) => ({
-  description: '', image: '', promoPrice: null, available: true, category: 'main', family: 'Grillades', ...product,
+  description: '', image: '', promoPrice: null, available: true, category: 'main', family: 'Viandes', ...product,
 }))
 
 const demoDrinks = [
@@ -179,4 +179,4 @@ const demoDrinks = [
   available: true, category: 'main', categoryLabel: 'Boissons',
 }))
 
-export const demoProducts = [...demoFish, ...demoGrillades, ...demoSides, ...demoDrinks]
+export const demoProducts = [...demoFish, ...demoMeats, ...demoSides, ...demoDrinks]
