@@ -170,7 +170,7 @@ function ProductRow({ product, quantity, onQuantity, animate }) {
   );
 }
 
-const specialties = ['Poissons braisés', 'Brochettes', 'Saucisses', 'Poulet'];
+const specialties = ['Poisson braisé', 'Brochette', 'Saucisse', 'Poulet'];
 
 function HeroSpecialties() {
   return (
