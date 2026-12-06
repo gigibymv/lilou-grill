@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { demoProducts, demoSides, legacyDemoProductsSnapshot } from './seed.mjs'
 import {
   ApiError, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder, formatTrackingOrder, hashPassword,
-  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orderInput, requiredText, transitions, maxProductBodyBytes,
+  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orderInput, orderStatusUpdate, requiredText,
+  unchangedStaffOrder, maxProductBodyBytes,
   productChanges, productFields, productPhotoHeaders, productPhotoRoute, productValues,
 } from './api-shared.mjs'
 
@@ -142,6 +143,12 @@ function openDatabase(filename, demo) {
     if (!columns.some(({ name }) => name === 'phone')) {
       database.exec('ALTER TABLE orders ADD COLUMN phone TEXT')
     }
+    if (!columns.some(({ name }) => name === 'cancelledFrom')) {
+      database.exec("ALTER TABLE orders ADD COLUMN cancelledFrom TEXT CHECK (cancelledFrom IN ('received', 'preparing', 'ready'))")
+    }
+    if (!columns.some(({ name }) => name === 'statusVersion')) {
+      database.exec('ALTER TABLE orders ADD COLUMN statusVersion INTEGER NOT NULL DEFAULT 0')
+    }
     const customerColumns = database.prepare('PRAGMA table_info(customers)').all()
     if (customerColumns.some(({ name }) => name === 'email')) {
       database.exec('ALTER TABLE customers RENAME COLUMN email TO identifier')
@@ -256,17 +263,13 @@ function claimOrder(database, token, customerId, address) {
   })
 }
 
-function updateOrder(database, id, status, address) {
+function updateOrder(database, id, change, address) {
+  const update = orderStatusUpdate(id, change)
   return transaction(database, () => {
+    const updated = update && database.prepare(update.sql).get(...update.bindings)
+    if (updated) return formatStaffOrder(updated, address)
     const row = database.prepare('SELECT * FROM orders WHERE id = ?').get(id)
-    if (!row) throw new ApiError(404, 'Commande introuvable.')
-    if (row.status !== status) {
-      if (!transitions[row.status].includes(status)) {
-        throw new ApiError(409, 'Ce changement d’état est indisponible. Actualisez les commandes.')
-      }
-      database.prepare('UPDATE orders SET status = ? WHERE id = ?').run(status, id)
-    }
-    return formatStaffOrder({ ...row, status }, address)
+    return unchangedStaffOrder(row, change, address)
   })
 }
 
@@ -560,8 +563,8 @@ export function createApp({
         }
         const orderRoute = /^\/api\/admin\/orders\/(\d{1,15})$/.exec(pathname)
         if (['PATCH', 'PUT'].includes(method) && orderRoute) {
-          const { status } = await readJson(request)
-          const order = updateOrder(database, Number(orderRoute[1]), status, address)
+          const change = await readJson(request)
+          const order = updateOrder(database, Number(orderRoute[1]), change, address)
           return send(response, 200, { order })
         }
         if (pathname === '/api/admin/products') {

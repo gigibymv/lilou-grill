@@ -489,7 +489,7 @@ export function Tracking({ token, address, reducedMotion }) {
 
     fetchOrder();
     const timer = window.setInterval(() => {
-      if (!document.hidden && !['collected', 'cancelled', 'missing'].includes(lastStatus.current)) fetchOrder();
+      if (!document.hidden && !['collected', 'missing'].includes(lastStatus.current)) fetchOrder();
     }, 10000);
     return () => {
       controller.abort();

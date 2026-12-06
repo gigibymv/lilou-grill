@@ -140,6 +140,54 @@ test('team can manage a persistent order and edit the catalog without repricing 
 
 const customerPassword = 'ma-phrase-pour-lilou'
 
+test('only staff can reactivate a cancelled order and a stale update cannot change it', async (t) => {
+  const app = await start()
+  t.after(app.stop)
+  const cookie = await signIn(app)
+  const secondStaff = await signIn(app)
+  const created = (await app.request('/api/orders', { method: 'POST', body: checkout() })).body.order
+  const path = `/api/admin/orders/${created.id}`
+  const update = (status, expectedVersion, session = cookie) => app.request(path, {
+    method: 'PATCH', cookie: session, body: { status, expectedVersion },
+  })
+  const tracking = () => app.request(`/api/orders/${created.token}`)
+  let version = 0
+  assert.equal((await update('reactivate', version)).status, 409)
+  assert.equal((await update('reactivate')).status, 400)
+  for (const original of ['received', 'preparing', 'ready']) {
+    if (original !== 'received') {
+      const advance = await update(original, version)
+      assert.equal(advance.status, 200)
+      version = advance.body.order.statusVersion
+    }
+    const cancel = await update('cancelled', version)
+    assert.equal(cancel.status, 200)
+    assert.equal(cancel.body.order.cancelledFrom, original)
+    version = cancel.body.order.statusVersion
+    assert.equal((await tracking()).body.order.status, 'cancelled')
+    assert.equal((await update('reactivate', version, '')).status, 401)
+    const [first, second] = await Promise.all([
+      update('reactivate', version), update('reactivate', version, secondStaff),
+    ])
+    assert.deepEqual([first.status, second.status].sort(), [200, 409])
+    const restored = [first, second].find(({ status }) => status === 200).body.order
+    assert.equal(restored.status, original)
+    assert.equal(restored.statusVersion, version + 1)
+    assert.equal(restored.cancelledFrom, undefined)
+    assert.equal(restored.id, created.id)
+    assert.equal(restored.total, created.total)
+    assert.deepEqual(restored.items, created.items)
+    assert.equal((await update('cancelled', version - 1, secondStaff)).body.code, 'order_status_changed')
+    version = restored.statusVersion
+    const publicOrder = (await tracking()).body.order
+    assert.equal(publicOrder.status, original)
+    assert.equal(publicOrder.statusVersion, undefined)
+    assert.equal(publicOrder.cancelledFrom, undefined)
+  }
+  assert.equal((await update('collected', version)).status, 200)
+  assert.equal((await update('reactivate', version + 1)).status, 409)
+})
+
 test('checkout creates one private account with the first order and prepares a reusable login', async (t) => {
   const app = await start()
   t.after(app.stop)
@@ -304,6 +352,8 @@ test('an existing SQLite database keeps guest orders and edits through catalog m
   const lines = JSON.stringify([{ ...submission.items[0], name: 'Dorade royale', portion: '1 poisson' }])
   legacy.prepare('INSERT INTO orders VALUES (1, ?, ?, ?, ?, ?, 5500, ?, ?)')
     .run('Awa', token, submission.requestId, requestHash, 'collected', lines, new Date().toISOString())
+  legacy.prepare('INSERT INTO orders VALUES (2, ?, ?, ?, ?, ?, 5500, ?, ?)')
+    .run('Awa', 'b'.repeat(32), randomUUID(), requestHash, 'cancelled', lines, new Date().toISOString())
   legacy.close()
 
   const production = await start({ dbPath, demo: false })
@@ -323,6 +373,16 @@ test('an existing SQLite database keeps guest orders and edits through catalog m
     assert.equal(tracking.body.order.status, 'collected')
     assert.equal(tracking.body.order.total, 5500)
     assert.equal(tracking.body.order.items[0].name, 'Dorade royale')
+    const staff = await signIn(demo)
+    const cancelled = (await demo.request('/api/admin/orders', { cookie: staff })).body.orders.find(({ id }) => id === 2)
+    assert.equal(cancelled.cancelledFrom, null)
+    assert.equal(cancelled.statusVersion, 0)
+    const restored = await demo.request('/api/admin/orders/2', {
+      method: 'PATCH', cookie: staff, body: { status: 'reactivate', expectedVersion: 0 },
+    })
+    assert.equal(restored.status, 200)
+    assert.equal(restored.body.order.status, 'received')
+    assert.equal(restored.body.order.total, 5500)
     const replay = await demo.request('/api/orders', { method: 'POST', body: submission })
     assert.equal(replay.status, 200)
     assert.deepEqual(replay.body, tracking.body)

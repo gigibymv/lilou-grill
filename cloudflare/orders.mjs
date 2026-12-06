@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { ApiError, checkoutAccountExists, formatOrder, formatStaffOrder, orderInput, transitions } from '../api-shared.mjs'
+import {
+  ApiError, checkoutAccountExists, formatOrder, formatStaffOrder, orderInput, orderStatusUpdate, unchangedStaffOrder,
+} from '../api-shared.mjs'
 
 export async function createOrder(database, body, address, customer, listProducts, checkout = {}) {
   const { name, requestId, lines } = orderInput({ ...body, name: body.name ?? customer?.name })
@@ -92,16 +94,12 @@ export async function claimOrder(database, token, customerId, address) {
   return formatOrder(order, address, true)
 }
 
-export async function updateOrder(database, id, status, address) {
-  const allowedFrom = Object.keys(transitions).filter((current) => transitions[current].includes(status))
-  if (allowedFrom.length) {
-    const slots = allowedFrom.map(() => '?').join(', ')
-    const updated = await database.prepare(`UPDATE orders SET status = ? WHERE id = ? AND status IN (${slots}) RETURNING *`)
-      .bind(status, id, ...allowedFrom).first()
+export async function updateOrder(database, id, change, address) {
+  const update = orderStatusUpdate(id, change)
+  if (update) {
+    const updated = await database.prepare(update.sql).bind(...update.bindings).first()
     if (updated) return formatStaffOrder(updated, address)
   }
   const order = await database.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first()
-  if (!order) throw new ApiError(404, 'Commande introuvable.')
-  if (order.status === status) return formatStaffOrder(order, address)
-  throw new ApiError(409, 'Ce changement d’état est indisponible. Actualisez les commandes.')
+  return unchangedStaffOrder(order, change, address)
 }

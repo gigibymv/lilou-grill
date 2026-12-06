@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check, ClipboardList, Fish, ImageOff,
   LogOut, Pencil, Plus, RefreshCw, X,
@@ -62,22 +62,36 @@ function Login({ checking, connectionError, onCheck, onLogin }) {
 }
 
 function OrderCard({ order, onUpdate }) {
-  const [cancelling, setCancelling] = useState(false);
+  const [confirmation, setConfirmation] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const submitting = useRef(false);
+  const returnButton = useRef(null);
+  const confirmationTrigger = useRef(null);
+  const wasConfirming = useRef(false);
   const next = nextStatuses[order.status];
+  const cancelled = order.status === 'cancelled';
+  const action = confirmation && confirmation.version === order.statusVersion ? confirmation.action : null;
+
+  useLayoutEffect(() => {
+    if (action) returnButton.current?.focus({ preventScroll: true });
+    else if (wasConfirming.current) confirmationTrigger.current?.focus({ preventScroll: true });
+    wasConfirming.current = Boolean(action);
+  }, [action]);
 
   async function update(status) {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
-    setError('');
     try {
-      await onUpdate(order.id, status);
-      setCancelling(false);
-    } catch (failure) {
-      setError(failure.message);
+      if (await onUpdate(order, status)) setConfirmation(null);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
+  }
+
+  function ask(action) {
+    setConfirmation({ action, version: order.statusVersion });
   }
 
   return (
@@ -102,20 +116,29 @@ function OrderCard({ order, onUpdate }) {
           </li>
         ))}
       </ul>
-      <div className="lg-admin-order-total"><span>Total à payer sur place</span><strong>{money(order.total)}</strong></div>
-      {next && (
+      <div className="lg-admin-order-total">
+        <span>{next ? 'Total à payer sur place' : 'Total de la commande'}</span><strong>{money(order.total)}</strong>
+      </div>
+      {(next || cancelled) && (
         <div className="lg-admin-order-actions">
-          {cancelling ? (
+          {action ? (
             <>
-              <p>Annuler cette commande ?</p>
-              <button className="lg-admin-secondary action-button action-button--paper" type="button" disabled={busy} onClick={() => setCancelling(false)}>Revenir</button>
-              <button className="lg-admin-danger action-button action-button--danger" type="button" disabled={busy} onClick={() => update('cancelled')}>
-                {busy ? 'Annulation…' : 'Confirmer l’annulation'}
+              <p>{cancelled ? `La commande repassera au statut « ${statuses[order.cancelledFrom ?? 'received']} ».` :
+                'Annuler cette commande ?'}</p>
+              <button ref={returnButton} className="lg-admin-secondary action-button action-button--paper" type="button"
+                disabled={busy} onClick={() => setConfirmation(null)}>Revenir</button>
+              <button className={cancelled ? 'lg-admin-primary action-button' : 'lg-admin-danger action-button action-button--danger'}
+                type="button" disabled={busy} onClick={() => update(action)}>
+                {busy ? 'Mise à jour…' : cancelled ? 'Confirmer la réactivation' : 'Confirmer l’annulation'}
               </button>
             </>
+          ) : cancelled ? (
+            <button ref={confirmationTrigger} className="lg-admin-primary action-button" type="button"
+              disabled={busy} onClick={() => ask('reactivate')}>Réactiver la commande</button>
           ) : (
             <>
-              <button className="lg-admin-secondary action-button action-button--paper" type="button" disabled={busy} onClick={() => setCancelling(true)}>Annuler</button>
+              <button ref={confirmationTrigger} className="lg-admin-secondary action-button action-button--paper" type="button"
+                disabled={busy} onClick={() => ask('cancelled')}>Annuler</button>
               <button className="lg-admin-primary action-button" type="button" disabled={busy} onClick={() => update(next.status)}>
                 {busy ? 'Mise à jour…' : next.label}
               </button>
@@ -123,27 +146,51 @@ function OrderCard({ order, onUpdate }) {
           )}
         </div>
       )}
-      {error && <p className="lg-admin-error" role="alert">{error}</p>}
     </article>
   );
 }
 
 function Orders({ orders, onUpdate }) {
   const [archive, setArchive] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const title = useRef(null);
   const visible = orders.filter((order) => archive ? !nextStatuses[order.status] : nextStatuses[order.status]);
+
+  useEffect(() => {
+    if (feedback?.focus) title.current?.focus();
+  }, [feedback]);
+
+  async function update(order, status) {
+    setFeedback(null);
+    try {
+      const updated = await onUpdate(order.id, { status, expectedVersion: order.statusVersion });
+      if (status === 'reactivate') {
+        setArchive(false);
+        setFeedback({ text: `Commande ${updated.number} réactivée. Statut « ${statuses[updated.status]} ».`, focus: true });
+      } else if (status === 'cancelled') {
+        setFeedback({ text: `Commande ${updated.number} annulée.`, focus: true });
+      }
+      return true;
+    } catch (failure) {
+      setFeedback({ text: failure.message, error: true });
+      return false;
+    }
+  }
 
   return (
     <>
       <div className="lg-admin-section-heading">
-        <h2>{archive ? 'Historique' : 'Commandes actives'}</h2>
+        <h2 ref={title} tabIndex={-1}>{archive ? 'Historique' : 'Commandes actives'}</h2>
         <div className="lg-admin-toggle" aria-label="Afficher les commandes">
           <button type="button" aria-pressed={!archive} onClick={() => setArchive(false)}>Actives</button>
           <button type="button" aria-pressed={archive} onClick={() => setArchive(true)}>Historique</button>
         </div>
       </div>
+      {feedback && <p className={feedback.error ? 'lg-admin-error' : 'lg-admin-feedback'}
+        role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
       {visible.length ? (
         <div className="lg-admin-order-grid">
-          {visible.map((order) => <OrderCard key={order.id} order={order} onUpdate={onUpdate} />)}
+          {visible.map((order) => <OrderCard key={order.id} order={order} onUpdate={update} />)}
         </div>
       ) : (
         <div className="lg-admin-empty">
@@ -446,6 +493,7 @@ export default function Admin() {
         return { tab, items };
       });
       setRevision((current) => current + 1);
+      return item;
     } catch (failure) {
       if (failure.status === 401) {
         setSession('signed-out');
@@ -495,7 +543,7 @@ export default function Admin() {
           {error && <p className="lg-admin-error" role="alert">{error}</p>}
           {!visible && !error && <p role="status">Chargement…</p>}
           {visible && (tab === 'orders' ? (
-            <Orders orders={visible} onUpdate={(id, status) => update(`/api/admin/orders/${id}`, 'PATCH', { status }, 'order')} />
+            <Orders orders={visible} onUpdate={(id, change) => update(`/api/admin/orders/${id}`, 'PATCH', change, 'order')} />
           ) : (
             <Products products={visible} onSave={(id, product) => (
               update(id ? `/api/admin/products/${id}` : '/api/admin/products', id ? 'PATCH' : 'POST', product, 'product')

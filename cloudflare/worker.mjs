@@ -172,8 +172,8 @@ async function handleApi(request, env, url) {
     }
     const orderRoute = /^\/api\/admin\/orders\/(\d{1,15})$/.exec(pathname)
     if (['PATCH', 'PUT'].includes(method) && orderRoute) {
-      const { status } = await readJson(request)
-      return json(200, { order: await updateOrder(database, Number(orderRoute[1]), status, address) })
+      const change = await readJson(request)
+      return json(200, { order: await updateOrder(database, Number(orderRoute[1]), change, address) })
     }
     if (pathname === '/api/admin/products') {
       if (method === 'GET') return json(200, { products: await listProducts(database) })

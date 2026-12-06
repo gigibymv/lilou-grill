@@ -137,7 +137,47 @@ function formatOrder(row, address, withToken = false) {
 }
 
 function formatStaffOrder(row, address) {
-  return { ...formatOrder(row, address), ...(row.phone ? { phone: row.phone } : {}) }
+  return {
+    ...formatOrder(row, address),
+    ...(row.phone ? { phone: row.phone } : {}),
+    statusVersion: row.statusVersion,
+    ...(row.status === 'cancelled' ? { cancelledFrom: row.cancelledFrom } : {}),
+  }
+}
+
+function orderStatusUpdate(id, { status, expectedVersion }) {
+  if ((expectedVersion !== undefined || status === 'reactivate') &&
+    (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0)) {
+    throw new ApiError(400, 'Actualisez la commande avant de modifier son statut.')
+  }
+
+  if (status === 'reactivate') {
+    return {
+      sql: `UPDATE orders SET status = COALESCE(cancelledFrom, 'received'),
+        cancelledFrom = NULL, statusVersion = statusVersion + 1
+        WHERE id = ? AND status = 'cancelled' AND statusVersion = ? RETURNING *`,
+      bindings: [id, expectedVersion],
+    }
+  }
+
+  const allowedFrom = Object.keys(transitions).filter((current) => transitions[current].includes(status))
+  if (!allowedFrom.length) return null
+  const slots = allowedFrom.map(() => '?').join(', ')
+  return {
+    sql: `UPDATE orders SET status = ?, cancelledFrom = CASE WHEN ? = 'cancelled' THEN status ELSE NULL END,
+      statusVersion = statusVersion + 1
+      WHERE id = ? AND status IN (${slots}) AND (? IS NULL OR statusVersion = ?) RETURNING *`,
+    bindings: [status, status, id, ...allowedFrom, expectedVersion ?? null, expectedVersion ?? null],
+  }
+}
+
+function unchangedStaffOrder(row, { status, expectedVersion }, address) {
+  if (!row) throw new ApiError(404, 'Commande introuvable.')
+  if (expectedVersion !== undefined && row.statusVersion !== expectedVersion) {
+    throw new ApiError(409, 'Cette commande a changé. Vérifiez son statut avant de réessayer.', { code: 'order_status_changed' })
+  }
+  if (row.status === status) return formatStaffOrder(row, address)
+  throw new ApiError(409, 'Ce changement d’état est indisponible. Actualisez les commandes.')
 }
 
 function formatTrackingOrder(row, address) {
@@ -199,6 +239,6 @@ const invalidCustomerLogin = 'Numéro de téléphone ou mot de passe incorrect.'
 
 export {
   ApiError, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder, formatTrackingOrder, hashPassword,
-  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orderInput, requiredText, transitions,
+  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orderInput, orderStatusUpdate, requiredText, unchangedStaffOrder,
   maxProductBodyBytes, productChanges, productFields, productPhotoHeaders, productPhotoRoute, productValues,
 }

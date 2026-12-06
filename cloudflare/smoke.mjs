@@ -85,11 +85,30 @@ assert.equal((await get('/api/customer/orders', reconnected.cookie)).data.orders
 
 const staff = await request('POST', '/api/admin/login', { password: staffPassword })
 assert.equal(staff.status, 200, JSON.stringify(staff.data))
-for (const status of ['preparing', 'ready', 'collected']) {
-  const update = await request('PATCH', '/api/admin/orders/' + order.id, { status }, staff.cookie)
+const changeStatus = (status, expectedVersion) =>
+  request('PATCH', '/api/admin/orders/' + order.id, { status, expectedVersion }, staff.cookie)
+let version = 0
+for (const status of ['preparing', 'ready']) {
+  const update = await changeStatus(status, version)
   assert.equal(update.status, 200, JSON.stringify(update.data))
+  const cancel = await changeStatus('cancelled', update.data.order.statusVersion)
+  assert.equal(cancel.status, 200)
+  assert.equal(cancel.data.order.cancelledFrom, status)
+  const pending = await Promise.all([
+    changeStatus('reactivate', cancel.data.order.statusVersion),
+    changeStatus('reactivate', cancel.data.order.statusVersion),
+  ])
+  assert.deepEqual(pending.map(({ status }) => status).sort(), [200, 409])
+  const restored = pending.find(({ status }) => status === 200).data.order
+  assert.equal(restored.status, status)
+  assert.equal(restored.total, order.total)
+  version = restored.statusVersion
   assert.equal((await get('/api/orders/' + order.token)).data.order.status, status)
+  assert.equal((await changeStatus('cancelled', cancel.data.order.statusVersion)).data.code, 'order_status_changed')
 }
+assert.equal((await changeStatus('collected', version)).status, 200)
+assert.equal((await get('/api/orders/' + order.token)).data.order.status, 'collected')
+assert.equal((await changeStatus('reactivate', version + 1)).status, 409)
 const updated = await request('PATCH', '/api/admin/products/' + item.id, { price: item.price + 100 }, staff.cookie)
 assert.equal(updated.status, 200, JSON.stringify(updated.data))
 assert.equal((await get('/api/orders/' + order.token)).data.order.total, order.total)

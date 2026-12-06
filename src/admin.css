@@ -110,6 +110,12 @@
   font-size: .875rem;
 }
 
+.lg-admin .lg-admin-feedback {
+  margin-block: 10px 14px;
+  color: var(--admin-accent-dark);
+  font-size: .875rem;
+}
+
 .lg-admin-heading,
 .lg-admin-navigation,
 .lg-admin-section-heading {
