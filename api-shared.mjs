@@ -56,9 +56,12 @@ function validImage(value) {
 }
 
 function productInput(body) {
-  const { price, promoPrice = null, available, category = 'main' } = body
+  const { price, promoPrice = null, available, category = 'main', portion: rawPortion = '' } = body
   const name = requiredText(body.name, 'Le nom', 100)
-  const portion = requiredText(body.portion, 'La portion', 100)
+  if (typeof rawPortion !== 'string' || rawPortion.trim().length > 100) {
+    throw new ApiError(400, 'La portion doit être un texte de 100 caractères maximum.')
+  }
+  const portion = rawPortion.trim()
   const description = typeof body.description === 'string' ? body.description.trim() : ''
   if (description.length > 400) throw new ApiError(400, 'La description est trop longue.')
   const image = typeof body.image === 'string' ? body.image.trim() : ''

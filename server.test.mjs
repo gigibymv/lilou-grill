@@ -211,16 +211,18 @@ test('team can manage a persistent order and edit the catalog without repricing 
     assert.equal((await app.request(`/api/orders/${'x'.repeat(32)}`)).status, 404)
 
     const product = await app.request('/api/admin/products/maquereau-braise', {
-      method: 'PATCH', cookie, body: { promoPrice: 1800, available: false },
+      method: 'PATCH', cookie, body: { promoPrice: 1800, available: false, portion: '' },
     })
     assert.equal(product.body.product.promoPrice, 1800)
+    assert.equal(product.body.product.portion, '')
     const add = await app.request('/api/admin/products', {
       method: 'POST', cookie, body: {
-        name: 'Sardines', portion: '3 pièces', description: '', image: '/images/maquereau-braise.webp',
+        name: 'Sardines', description: '', image: '/images/maquereau-braise.webp',
         price: 4000, promoPrice: null, available: true, family: 'Poissons', subcategory: 'Sardine',
       },
     })
     assert.equal(add.status, 201)
+    assert.equal(add.body.product.portion, '')
     assert.equal(add.body.product.subcategory, 'Sardine')
     assert.equal(add.body.product.family, 'Poissons')
     const orders = await app.request('/api/admin/orders', { cookie })

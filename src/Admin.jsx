@@ -336,8 +336,8 @@ function ProductForm({ product, products, onClose, onSave }) {
         <label>Nom du produit
           <input ref={nameField} name="name" value={values.name} onChange={change} required maxLength={100} />
         </label>
-        <label>Portion
-          <input name="portion" value={values.portion} onChange={change} required maxLength={100} placeholder="Ex. 1 portion, 350 g" />
+        <label>Portion (facultatif)
+          <input name="portion" value={values.portion} onChange={change} maxLength={100} placeholder="Ex. 1 portion, 350 g" />
         </label>
         <CatalogPicker label="Catégorie" value={selectedCategory} options={categories}
           onSelect={chooseCategory} disabled={busy} fullWidth />
@@ -466,7 +466,9 @@ function Products({ products, onSave }) {
                       {product.promoPrice != null && <small><s>{money(product.price)}</s> ({discount(product)})</small>}
                     </span>
                     <button className="lg-admin-icon-button" type="button" onClick={(event) => startEditing(event, product)}
-                      disabled={editor !== null} aria-label={`Modifier ${product.name}${product.subcategory ? `, ${portionText(product.portion)}, à ${money(product.price)}` : ''}`}>
+                      disabled={editor !== null} aria-label={[`Modifier ${product.name}`,
+                        product.subcategory && portionText(product.portion),
+                        product.subcategory && `à ${money(product.price)}`].filter(Boolean).join(', ')}>
                       <Pencil size={17} aria-hidden="true" />
                     </button>
                   </li>
