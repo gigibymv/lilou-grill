@@ -13,6 +13,7 @@
 .lg-admin h1,
 .lg-admin h2,
 .lg-admin h3,
+.lg-admin-product-form h4,
 .lg-admin p {
   margin: 0;
 }
@@ -28,9 +29,12 @@
   font-size: clamp(1.45rem, 3.5vw, 2rem);
 }
 
-.lg-admin h3 {
+.lg-admin h3,
+.lg-admin-product-form h4 {
   line-height: 1.2;
 }
+
+.lg-admin-product-form h4 { font-size: 1rem; }
 
 .lg-admin :where(button:not(.action-button)) {
   font: inherit;
@@ -370,6 +374,11 @@
 .lg-admin-product-form {
   width: min(100%, 630px);
   margin-bottom: 16px;
+}
+
+.lg-admin-product > .lg-admin-product-form {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
 }
 
 .lg-admin-fields {

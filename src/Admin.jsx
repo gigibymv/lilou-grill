@@ -253,6 +253,7 @@ function ProductForm({ product, products, onClose, onSave }) {
   const [error, setError] = useState('');
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState('');
+  const formTitle = useRef(null);
   const nameField = useRef(null);
   const photoField = useRef(null);
   const selectedCategory = productCategoryLabel(values);
@@ -263,7 +264,14 @@ function ProductForm({ product, products, onClose, onSave }) {
   const subcategories = uniqueCatalogLabels(inCategory.filter((item) =>
     catalogLabelKey(item.family) === catalogLabelKey(values.family)).map((item) => item.subcategory));
 
-  useEffect(() => { nameField.current?.focus(); }, []);
+  useLayoutEffect(() => {
+    if (product) {
+      formTitle.current?.focus({ preventScroll: true });
+      nameField.current?.scrollIntoView({ block: 'nearest' });
+    } else {
+      nameField.current?.focus();
+    }
+  }, [product]);
   useEffect(() => {
     const url = photo ? URL.createObjectURL(photo) : '';
     setPreview(url);
@@ -325,10 +333,13 @@ function ProductForm({ product, products, onClose, onSave }) {
     }
   }
 
+  const Heading = product ? 'h4' : 'h3';
   return (
     <form className="lg-admin-product-form" onSubmit={submit} aria-labelledby="lg-product-form-title">
       <div className="lg-admin-section-heading">
-        <h3 id="lg-product-form-title">{product ? 'Modifier le produit' : 'Nouveau produit'}</h3>
+        <Heading ref={formTitle} id="lg-product-form-title" tabIndex={product ? -1 : undefined}>
+          {product ? 'Modifier le produit' : 'Nouveau produit'}
+        </Heading>
         <button className="lg-admin-icon-button" type="button" onClick={onClose} disabled={busy}
           aria-label="Fermer le formulaire"><X size={20} aria-hidden="true" /></button>
       </div>
@@ -421,11 +432,13 @@ function Products({ products, onSave }) {
     groups.get(key).products.push(product);
   }
 
-  useEffect(() => {
-    if (editor === null && trigger.current) {
-      trigger.current.focus();
-      trigger.current = null;
+  useLayoutEffect(() => {
+    if (editor !== null) return;
+    if (trigger.current?.isConnected) {
+      trigger.current.focus({ preventScroll: true });
+      trigger.current.scrollIntoView({ block: 'nearest' });
     }
+    trigger.current = null;
   }, [editor]);
 
   function startEditing(event, product) {
@@ -442,7 +455,7 @@ function Products({ products, onSave }) {
           <Plus size={17} aria-hidden="true" /> Ajouter un produit
         </button>
       </div>
-      {editor && <ProductForm key={editor.id ?? 'new'} product={editor.id ? editor : null} products={products}
+      {editor && !editor.id && <ProductForm products={products}
         onClose={() => setEditor(null)} onSave={onSave} />}
       {products.length ? (
         <div className="lg-admin-product-groups">
@@ -470,6 +483,8 @@ function Products({ products, onSave }) {
                         product.subcategory && `à ${money(product.price)}`].filter(Boolean).join(', ')}>
                       <Pencil size={17} aria-hidden="true" />
                     </button>
+                    {editor?.id === product.id && <ProductForm product={editor} products={products}
+                      onClose={() => setEditor(null)} onSave={onSave} />}
                   </li>
                 ))}
               </ul>
