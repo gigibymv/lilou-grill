@@ -19,6 +19,7 @@ const menuCategories = [
   { id: 'sides', label: 'Accompagnements', slug: 'accompagnements' },
 ];
 const customCategoryPrefix = 'category:';
+const drinkNameOrder = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
 
 function readMenuCategory() {
   if (window.location.pathname === '/' && window.location.hash === '#accompagnements') return 'sides';
@@ -330,6 +331,9 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
   const products = allProducts.filter((product) => custom
     ? custom.id === customCategoryPrefix + catalogLabelKey(product.categoryLabel)
     : !product.categoryLabel && (product.category === 'side') === (activeView === 'sides'));
+  if (custom?.id === customCategoryPrefix + 'boissons') {
+    products.sort((first, second) => drinkNameOrder.compare(first.name, second.name));
+  }
   const emptyMessage = activeView === 'sides'
     ? 'Aucun accompagnement au menu pour le moment.' : 'Aucun produit au menu pour le moment.';
   const families = products.some((product) => product.family)

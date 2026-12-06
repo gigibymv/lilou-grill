@@ -371,6 +371,7 @@ body:has(.cart-shortcut) .footer-inner { padding-block-end: var(--cart-shortcut-
 }
 
 .hero-pickup svg { flex: none; color: var(--yellow); }
+.hero-pickup span { white-space: pre-line; }
 .hero-photo { grid-area: photo; overflow: hidden; border-radius: var(--radius-control); background: var(--forest); }
 .hero-photo img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
 
@@ -404,6 +405,7 @@ body:has(.shop) .site-footer { background: #222d24; }
   color: var(--page-muted);
   font-size: .875rem;
   line-height: 1.45;
+  white-space: pre-line;
 }
 
 body:has(.shop) .header-inner { border-color: transparent; }
