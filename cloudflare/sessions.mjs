@@ -89,12 +89,20 @@ export function checkoutCookie(request) {
   return cookieHeader(request, customer, randomBytes(32).toString('base64url'))
 }
 
-export async function checkoutSession(request, env, profile) {
+export function checkoutSession(request, profile) {
   if (profile) return {}
   const sessionHash = customerHash(request)
   if (!sessionHash) throw new ApiError(409, 'Rouvrez le panier pour confirmer la commande.', { code: 'checkout_session' })
-  await rateLimit(env, request, 'checkout', 20)
   return { sessionHash, expires: Date.now() + customer.age * 1000 }
+}
+
+export async function limitOrderCreation(database, env, request, requestId) {
+  try {
+    await rateLimit(env, request, 'checkout', 20)
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 429 || typeof requestId !== 'string' || requestId.length > 100 ||
+      !await database.prepare('SELECT 1 FROM orders WHERE requestId = ?').bind(requestId).first()) throw error
+  }
 }
 
 export async function setCustomerPassword(database, request, env, profile, body) {

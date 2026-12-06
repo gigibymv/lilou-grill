@@ -21,6 +21,7 @@ const customerCookie = { name: 'lilou_customer', path: '/api' }
 const loginWindow = 15 * 60 * 1000
 const dummySalt = randomBytes(16)
 const dummyHash = randomBytes(64)
+const contentSecurityPolicy = "default-src 'self'; img-src 'self' https: http: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'"
 const contentTypes = {
   '.avif': 'image/avif',
   '.css': 'text/css; charset=utf-8',
@@ -363,6 +364,12 @@ function serveFile(response, method, pathname, dist) {
     stat = statSync(file, { throwIfNoEntry: false })
   }
   if (!stat?.isFile()) return false
+  if (extname(file) === '.html') {
+    response.setHeader('Content-Security-Policy', contentSecurityPolicy)
+    if (/^\/equipe\/?$/.test(decoded) || decoded.startsWith('/suivi/')) {
+      response.setHeader('X-Robots-Tag', 'noindex')
+    }
+  }
   response.writeHead(200, {
     'Content-Type': contentTypes[extname(file)] ?? 'application/octet-stream',
     'Content-Length': stat.size,
@@ -444,14 +451,14 @@ export function createApp({
     return token
   }
 
-  function limitCustomerAuth(request, registering) {
+  function limitCustomerAction(request, scope, limit) {
     const now = Date.now()
     for (const [key, attempt] of customerAttempts) {
       if (attempt.until <= now) customerAttempts.delete(key)
     }
-    const key = `${registering ? 'register' : 'login'}:${request.socket.remoteAddress ?? 'local'}`
+    const key = `${scope}:${request.socket.remoteAddress ?? 'local'}`
     const attempt = customerAttempts.get(key) ?? { count: 0, until: now + loginWindow }
-    if (attempt.count >= (registering ? 20 : 60)) {
+    if (attempt.count >= limit) {
       throw new ApiError(429, 'Trop de tentatives. Réessayez dans quelques minutes.')
     }
     attempt.count += 1
@@ -467,7 +474,7 @@ export function createApp({
       if (!registering) throw new ApiError(401, invalidCustomerLogin)
       throw new ApiError(400, 'Le mot de passe doit contenir de 8 à 128 caractères.')
     }
-    limitCustomerAuth(request, registering)
+    limitCustomerAction(request, registering ? 'register' : 'login', registering ? 20 : 60)
 
     let customer
     let token
@@ -537,8 +544,13 @@ export function createApp({
             if (!checkout.sessionHash) {
               throw new ApiError(409, 'Rouvrez le panier pour confirmer la commande.', { code: 'checkout_session' })
             }
-            limitCustomerAuth(request, true)
           }
+        }
+        try {
+          limitCustomerAction(request, 'checkout', 20)
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.status !== 429 || typeof body.requestId !== 'string' || body.requestId.length > 100 ||
+            !database.prepare('SELECT 1 FROM orders WHERE requestId = ?').get(body.requestId)) throw error
         }
         const { order, status } = createOrder(database, body, address, customer, checkout, recipient)
         return send(response, status, { order })
@@ -577,7 +589,7 @@ export function createApp({
           if (customer.hasPassword) throw new ApiError(409, 'Un mot de passe est déjà défini.')
           const body = await readJson(request)
           const password = newCustomerPassword(body.password)
-          limitCustomerAuth(request, true)
+          limitCustomerAction(request, 'register', 20)
           const salt = randomBytes(16)
           const hash = await hashPassword(password, salt)
           const updated = database.prepare(`
@@ -659,7 +671,7 @@ export function createApp({
     } catch (error) {
       if (error instanceof ApiError) return send(response, error.status, { error: error.message, ...error.details })
       if (error instanceof URIError) return send(response, 400, { error: 'Adresse invalide.' })
-      console.error(error)
+      console.error('API Lilou Grill', error instanceof Error ? error.name : 'UnknownError')
       if (!response.headersSent) send(response, 500, { error: 'Le service est momentanément indisponible.' })
       else response.destroy()
     }
@@ -669,7 +681,12 @@ export function createApp({
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const host = process.env.HOST || '0.0.0.0'
+  const localHosts = new Set(['127.0.0.1', '::1', 'localhost'])
+  const configuredPassword = process.env.ADMIN_PASSWORD?.trim()
+  const host = process.env.HOST || (configuredPassword ? '0.0.0.0' : '127.0.0.1')
+  if (!localHosts.has(host) && !configuredPassword) {
+    throw new Error('Renseignez ADMIN_PASSWORD avant d’exposer le serveur hors de cet appareil.')
+  }
   const port = Number(process.env.PORT || 3000)
   const server = createApp()
   server.listen(port, host, () => console.log(`Lilou Grill · http://${host}:${server.address().port}`))

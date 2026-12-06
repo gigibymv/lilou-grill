@@ -7,7 +7,7 @@ import {
 import { createOrder, claimOrder, confirmPayment, reportPayment, updateOrder } from './orders.mjs'
 import {
   checkoutCookie, checkoutSession, customerAuth, customerLogout, customerSession,
-  setCustomerPassword, staffLogin, staffLogout, staffSession,
+  limitOrderCreation, setCustomerPassword, staffLogin, staffLogout, staffSession,
 } from './sessions.mjs'
 
 export { Auth } from './auth.mjs'
@@ -120,8 +120,9 @@ async function handleApi(request, env, url) {
     const body = await readJson(request)
     const profile = await customerSession(database, request)
     const checkout = pathname === '/api/checkout'
-      ? { phone: customerPhone(body.phone), ...await checkoutSession(request, env, profile) }
+      ? { phone: customerPhone(body.phone), ...checkoutSession(request, profile) }
       : undefined
+    await limitOrderCreation(database, env, request, body.requestId)
     const { status, order } = await createOrder(database, body, address, profile, listProducts, checkout, recipient)
     return json(status, { order })
   }

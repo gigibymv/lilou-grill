@@ -103,7 +103,10 @@ if (catalog.data.orangeMoney) {
   assert.equal((await changeStatus('preparing', reactivated.data.order.statusVersion)).status, 409)
   assert.equal((await request('PUT', `${staffOrder}/payment`, { reference })).status, 401)
   assert.equal((await request('PUT', trackingPayment, { reference: 'INVALID !' })).status, 400)
-  assert.equal((await request('PUT', trackingPayment, { reference })).data.order.payment.reference, reference)
+  const reportedOrder = (await request('PUT', trackingPayment, { reference })).data.order
+  assert.equal(reportedOrder.name, undefined)
+  assert.equal(reportedOrder.payment.reference, undefined)
+  assert.equal(reportedOrder.payment.referenceSubmitted, true)
   assert.equal((await request('PUT', `${staffOrder}/payment`, { reference: 'OTHER' }, staff.cookie)).status, 409)
   assert.equal((await request('PATCH', staffOrder, { status: 'preparing' }, staff.cookie)).status, 409)
   const confirmation = await request('PUT', `${staffOrder}/payment`, { reference }, staff.cookie)

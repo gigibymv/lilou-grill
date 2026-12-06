@@ -1,4 +1,14 @@
 /*
+  Content-Security-Policy: default-src 'self'; img-src 'self' https: http: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN
+
+/equipe
+  X-Robots-Tag: noindex
+
+/equipe/
+  X-Robots-Tag: noindex
+
+/suivi/*
+  X-Robots-Tag: noindex

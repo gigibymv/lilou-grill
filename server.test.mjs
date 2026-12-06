@@ -168,16 +168,25 @@ test('only staff can confirm a matching Orange Money transfer before preparation
   assert.equal((await report(token, 'référence invalide')).status, 400)
   assert.equal((await confirm(id, 'MP123', null)).status, 401)
   assert.equal((await confirm(id, 'MP123')).status, 409)
-  assert.equal((await report(token, 'mp123')).body.order.payment.reference, 'MP123')
+  const initialTracking = (await app.request(`/api/orders/${token}`)).body.order
+  assert.equal(initialTracking.name, undefined)
+  assert.equal(initialTracking.payment.referenceSubmitted, false)
+  const reported = (await report(token, 'mp123')).body.order
+  assert.equal(reported.name, undefined)
+  assert.equal(reported.payment.reference, undefined)
+  assert.equal(reported.payment.referenceSubmitted, true)
   assert.equal((await report(token, 'MP124')).status, 200)
   assert.equal((await confirm(id, 'MP123')).status, 409)
   assert.equal((await update('preparing')).status, 409)
   const verified = await confirm(id, 'MP124')
+  assert.equal(verified.body.order.payment.reference, 'MP124')
   assert.ok(verified.body.order.payment.confirmedAt)
   assert.equal((await confirm(id, 'MP124')).body.order.payment.confirmedAt, verified.body.order.payment.confirmedAt)
   assert.equal((await report(token, 'MP125')).status, 409)
   assert.equal((await update('preparing')).body.order.status, 'preparing')
   const tracked = await app.request(`/api/orders/${token}`)
+  assert.equal(tracked.body.order.payment.reference, undefined)
+  assert.equal(tracked.body.order.payment.referenceSubmitted, true)
   assert.equal(tracked.body.order.payment.confirmedAt, verified.body.order.payment.confirmedAt)
 
   const second = (await app.request('/api/orders', { method: 'POST', body: checkout() })).body.order
@@ -346,7 +355,8 @@ test('customer history stays private across accounts, browsers and a server rest
     assert.deepEqual((await claim(guestOrder.token, first)).body, { order: guestOrder })
     assert.deepEqual((await claim(guestOrder.token, first)).body, { order: guestOrder })
     assert.equal((await claim(guestOrder.token, second)).status, 404)
-    assert.deepEqual((await app.request(`/api/orders/${guestOrder.token}`)).body, { order: guestOrder })
+    const { name, ...publicGuestOrder } = guestOrder
+    assert.deepEqual((await app.request(`/api/orders/${guestOrder.token}`)).body, { order: publicGuestOrder })
 
     const login = await app.request('/api/customer/login', {
       method: 'POST', body: { phone: '001 202 555 0142', password: customerPassword },
@@ -432,10 +442,11 @@ test('an existing SQLite database keeps guest orders and edits through catalog m
     assert.equal(restored.body.order.total, 5500)
     const replay = await demo.request('/api/orders', { method: 'POST', body: submission })
     assert.equal(replay.status, 200)
-    assert.deepEqual(replay.body, tracking.body)
+    assert.equal(tracking.body.order.name, undefined)
+    assert.deepEqual(replay.body.order, { ...tracking.body.order, name: submission.name })
     const cookie = await registerCustomer(demo, 'Awa', '+12025550142')
     const imported = await demo.request('/api/customer/orders/claim', { method: 'POST', body: { token }, cookie })
-    assert.deepEqual(imported.body, tracking.body)
+    assert.deepEqual(imported.body, replay.body)
   } finally {
     await demo.stop()
   }

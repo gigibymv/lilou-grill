@@ -209,10 +209,12 @@ function unchangedStaffOrder(row, { status, expectedVersion }, address) {
 
 function formatTrackingOrder(row, address) {
   const order = formatOrder(row, address, true)
-  if (row.phone) {
-    delete order.name
-    order.inAccount = true
+  delete order.name
+  if (order.payment) {
+    order.payment.referenceSubmitted = Boolean(order.payment.reference)
+    delete order.payment.reference
   }
+  if (row.phone) order.inAccount = true
   return order
 }
 

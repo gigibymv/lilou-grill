@@ -412,10 +412,10 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
 }
 
 function OrangeMoneyPayment({ order, onReported }) {
-  const { reference, demo } = order.payment;
+  const { referenceSubmitted, demo } = order.payment;
   const number = demo ? '+237 694 938 665' : order.payment.number;
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(reference ?? '');
+  const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copyMessage, setCopyMessage] = useState('');
@@ -438,6 +438,7 @@ function OrangeMoneyPayment({ order, onReported }) {
       const result = await api(`/api/orders/${order.token}/payment`, {
         method: 'PUT', body: { reference: value.trim() },
       });
+      setValue('');
       onReported(result.order);
       setEditing(false);
     } catch (failure) {
@@ -450,7 +451,7 @@ function OrangeMoneyPayment({ order, onReported }) {
   return (
     <section className="tracking-card orange-money-payment" aria-labelledby="orange-money-title">
       <h2 id="orange-money-title">Paiement Orange Money</h2>
-      {reference ? (
+      {referenceSubmitted ? (
         <p>Référence transmise. Validation en cours.</p>
       ) : (
         <>
@@ -464,8 +465,8 @@ function OrangeMoneyPayment({ order, onReported }) {
           <span className={copyMessage ? 'orange-money-copy' : 'sr-only'} role="status">{copyMessage}</span>
         </>
       )}
-      {reference && !editing ? (
-        <button className="action-button action-button--paper" type="button" onClick={() => { setValue(reference); setEditing(true); }}>
+      {referenceSubmitted && !editing ? (
+        <button className="action-button action-button--paper" type="button" onClick={() => setEditing(true)}>
           Corriger la référence
         </button>
       ) : (
