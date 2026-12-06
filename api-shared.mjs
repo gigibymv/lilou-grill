@@ -6,7 +6,7 @@ import { maxProductPhotoBytes } from './product-media.mjs'
 const derivePassword = promisify(scrypt)
 const scryptOptions = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 }
 const maxProductBodyBytes = Math.ceil(maxProductPhotoBytes / 3) * 4 + 16384
-const productFields = 'id, name, portion, description, image, price, promoPrice, available, category'
+const productFields = 'id, name, portion, description, image, price, promoPrice, available, category, family, subcategory'
 const productPhotoRoute = /^\/api\/product-photos\/([\w-]+)\/[a-f0-9-]{36}\.jpg$/
 const productPhotoHeaders = {
   'Content-Type': 'image/jpeg',
@@ -66,12 +66,18 @@ function productInput(body) {
     throw new ApiError(400, 'Utilisez une adresse de photo valide.')
   }
   if (category !== 'main' && category !== 'side') throw new ApiError(400, 'Choisissez une catégorie.')
+  const family = typeof body.family === 'string' ? body.family.trim() : ''
+  const subcategory = typeof body.subcategory === 'string' ? body.subcategory.trim() : ''
+  if (family.length > 60 || subcategory.length > 60) {
+    throw new ApiError(400, 'La famille et la sous-catégorie doivent contenir au plus 60 caractères.')
+  }
+  if (subcategory && !family) throw new ApiError(400, 'Indiquez une famille pour cette sous-catégorie.')
   if (!validPrice(price)) throw new ApiError(400, 'Le prix doit être un montant entier positif en F CFA.')
   if (promoPrice !== null && (!validPrice(promoPrice) || promoPrice >= price)) {
     throw new ApiError(400, 'Le prix promotionnel doit être inférieur au prix habituel.')
   }
   if (typeof available !== 'boolean') throw new ApiError(400, 'Indiquez la disponibilité du produit.')
-  return { name, portion, description, image, price, promoPrice, available, category }
+  return { name, portion, description, image, price, promoPrice, available, category, family, subcategory }
 }
 
 function validateProductPhoto(photo) {
@@ -100,12 +106,12 @@ function productChanges(body, id, current = {}) {
   return { ...product, id, photo }
 }
 
-function productValues({ name, portion, description, image, price, promoPrice, available, category }) {
-  return [name, portion, description, image, price, promoPrice, Number(available), category]
+function productValues({ name, portion, description, image, price, promoPrice, available, category, family = '', subcategory = '' }) {
+  return [name, portion, description, image, price, promoPrice, Number(available), category, family, subcategory]
 }
 
 function formatProduct(row) {
-  const { id, name, portion, description, image, price, promoPrice, available, category = 'main' } = row
+  const { id, name, portion, description, image, price, promoPrice, available, category = 'main', family = '', subcategory = '' } = row
   return {
     id,
     name,
@@ -116,6 +122,8 @@ function formatProduct(row) {
     promoPrice,
     available: Boolean(available),
     category,
+    family,
+    subcategory,
     discount: promoPrice === null ? 0 : Math.round((price - promoPrice) * 100 / price),
   }
 }

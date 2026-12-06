@@ -41,13 +41,13 @@ const side = catalog.data.products.find(({ id }) => id === 'baton-de-manioc')
 const body = {
   name: 'Client de test',
   requestId: randomUUID(),
-  items: [{ id: item.id, quantity: 2, price: item.promoPrice }, { id: side.id, quantity: 1, price: side.price }],
+  items: [{ id: item.id, quantity: 2, price: (item.promoPrice ?? item.price) }, { id: side.id, quantity: 1, price: side.price }],
 }
 const results = await Promise.all([request('POST', '/api/orders', body), request('POST', '/api/orders', body)])
 assert.deepEqual(results.map(({ status }) => status).sort(), [200, 201], JSON.stringify(results))
 const [{ data: { order } }, { data: { order: duplicate } }] = results
 assert.equal(order.token, duplicate.token)
-assert.equal(order.total, 2 * item.promoPrice + side.price)
+assert.equal(order.total, 2 * (item.promoPrice ?? item.price) + side.price)
 assert.equal((await get('/api/orders/' + order.token)).data.order.status, 'received')
 const stale = await request('POST', '/api/orders', { ...body, requestId: randomUUID(), items: [{ ...body.items[1], price: 1 }] })
 assert.equal(stale.status, 409)

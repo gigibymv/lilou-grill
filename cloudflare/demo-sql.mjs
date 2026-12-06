@@ -1,4 +1,5 @@
 import { demoProducts, demoSides } from '../seed.mjs'
+import { productFields, productValues } from '../api-shared.mjs'
 
 function sqlValue(value) {
   if (value === null) return 'NULL'
@@ -6,11 +7,9 @@ function sqlValue(value) {
 }
 
 const products = process.argv.includes('--sides-only') ? demoSides : demoProducts
-const rows = products.map(({ id, name, portion, description, image, price, promoPrice, available, category }) => {
-  const values = [id, name, portion, description, image, price, promoPrice, Number(available), category]
-  return `  (${values.map(sqlValue).join(', ')})`
-})
+const rows = products.map((product) =>
+  `  (${[product.id, ...productValues(product)].map(sqlValue).join(', ')})`)
 
-console.log(`INSERT INTO products (id, name, portion, description, image, price, promoPrice, available, category) VALUES
+console.log(`INSERT INTO products (${productFields}) VALUES
 ${rows.join(',\n')}
 ON CONFLICT(id) DO NOTHING;`)

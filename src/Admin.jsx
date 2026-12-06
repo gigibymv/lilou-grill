@@ -223,9 +223,12 @@ function Orders({ orders, onUpdate, onConfirmPayment }) {
   );
 }
 
-const newProduct = { name: '', description: '', image: '', portion: '', price: '', promoPrice: '', available: true, category: 'main' };
+const newProduct = {
+  name: '', description: '', image: '', portion: '', price: '', promoPrice: '', available: true,
+  category: 'main', family: '', subcategory: '',
+};
 
-function ProductForm({ product, onClose, onSave }) {
+function ProductForm({ product, products, onClose, onSave }) {
   const [values, setValues] = useState(product || newProduct);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -233,6 +236,11 @@ function ProductForm({ product, onClose, onSave }) {
   const [preview, setPreview] = useState('');
   const nameField = useRef(null);
   const photoField = useRef(null);
+  const inCategory = products.filter((item) => item.category === values.category);
+  const families = [...new Set(inCategory.map((item) => item.family).filter(Boolean))];
+  const subcategories = [...new Set(inCategory.filter((item) =>
+    item.family?.toLocaleLowerCase('fr') === values.family?.trim().toLocaleLowerCase('fr'))
+    .map((item) => item.subcategory).filter(Boolean))];
 
   useEffect(() => { nameField.current?.focus(); }, []);
   useEffect(() => {
@@ -254,7 +262,7 @@ function ProductForm({ product, onClose, onSave }) {
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
-    const { name, description, image, portion, price, promoPrice, available, category } = values;
+    const { name, description, image, portion, price, promoPrice, available, category, family, subcategory } = values;
     if (promoPrice !== '' && promoPrice != null && Number(promoPrice) >= Number(price)) {
       setError('Le prix promotionnel doit être inférieur au prix habituel.');
       return;
@@ -272,6 +280,8 @@ function ProductForm({ product, onClose, onSave }) {
         promoPrice: promoPrice === '' || promoPrice == null ? null : Number(promoPrice),
         available,
         category,
+        family: family?.trim(),
+        subcategory: subcategory?.trim(),
         ...(encoded ? { photo: encoded } : {}),
       });
       onClose();
@@ -301,6 +311,23 @@ function ProductForm({ product, onClose, onSave }) {
             <option value="side">Accompagnement</option>
           </select>
         </label>
+        <label>Famille
+          <input name="family" value={values.family || ''} onChange={change} list="lg-admin-families"
+            placeholder="Ex. Poissons" maxLength={60} />
+        </label>
+        <datalist id="lg-admin-families">
+          {families.map((family) => <option key={family} value={family} />)}
+        </datalist>
+        <label>Sous-catégorie
+          <input name="subcategory" value={values.subcategory || ''} onChange={change} list="lg-admin-subcategories"
+            placeholder="Ex. Maquereau" maxLength={60} aria-describedby="lg-admin-variant-help" />
+        </label>
+        <datalist id="lg-admin-subcategories">
+          {subcategories.map((subcategory) => <option key={subcategory} value={subcategory} />)}
+        </datalist>
+        <p className="lg-admin-field-wide lg-admin-variant-help" id="lg-admin-variant-help">
+          Pour proposer plusieurs prix, ajoutez un produit par prix dans la même famille et sous-catégorie.
+        </p>
         <label className="lg-admin-field-wide">Description
           <textarea name="description" value={values.description} onChange={change} maxLength={400} rows={3} />
         </label>
@@ -382,7 +409,7 @@ function Products({ products, onSave }) {
           <Plus size={17} aria-hidden="true" /> Ajouter un produit
         </button>
       </div>
-      {editor && <ProductForm key={editor.id ?? 'new'} product={editor.id ? editor : null}
+      {editor && <ProductForm key={editor.id ?? 'new'} product={editor.id ? editor : null} products={products}
         onClose={() => setEditor(null)} onSave={onSave} />}
       {products.length ? (
         <ul className="lg-admin-products">
@@ -391,7 +418,8 @@ function Products({ products, onSave }) {
               <ProductImage key={product.image} src={product.image} />
               <span className="lg-admin-product-name">
                 <strong>{product.name}</strong>
-                <small>{product.category === 'side' ? 'Accompagnement, ' : ''}{portionText(product.portion)}</small>
+                <small>{[product.category === 'side' && 'Accompagnement', product.family, product.subcategory,
+                  portionText(product.portion)].filter(Boolean).join(' · ')}</small>
               </span>
               <span className={`lg-admin-state lg-admin-state-${product.available ? 'ready' : 'cancelled'}`}>
                 {product.available ? 'Disponible' : 'Indisponible'}
@@ -401,7 +429,7 @@ function Products({ products, onSave }) {
                 {product.promoPrice != null && <small><s>{money(product.price)}</s> ({discount(product)})</small>}
               </span>
               <button className="lg-admin-icon-button" type="button" onClick={(event) => startEditing(event, product)}
-                disabled={editor !== null} aria-label={`Modifier ${product.name}`}>
+                disabled={editor !== null} aria-label={`Modifier ${product.name}${product.subcategory ? ` à ${money(product.price)}` : ''}`}>
                 <Pencil size={17} aria-hidden="true" />
               </button>
             </li>

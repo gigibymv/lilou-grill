@@ -274,30 +274,35 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
             <section className="cart-section" aria-labelledby="cart-dishes-title">
               <h3 className="cart-section-title" id="cart-dishes-title">Plats</h3>
               <ul className="cart-items">
-                {dishes.map(({ product, quantity }) => (
-                  <li key={product.id} className={product.image ? 'cart-item' : 'cart-item cart-item-no-photo'}>
-                    {product.image && (
-                      <div className="cart-item-photo">
-                        <img src={product.image} alt="" referrerPolicy="no-referrer" />
+                {dishes.map(({ product, quantity }) => {
+                  const unitPrice = effectivePrice(product);
+                  const label = product.subcategory ? `${product.name} à ${money(unitPrice)}` : product.name;
+                  return (
+                    <li key={product.id} className={product.image ? 'cart-item' : 'cart-item cart-item-no-photo'}>
+                      {product.image && (
+                        <div className="cart-item-photo">
+                          <img src={product.image} alt="" referrerPolicy="no-referrer" />
+                        </div>
+                      )}
+                      <div className="cart-item-info">
+                        <strong>{product.name}</strong>
+                        <span>{product.available ? portionText(product.portion) : 'Indisponible'}</span>
+                        {product.subcategory && quantity > 1 && <span>{money(unitPrice)} / portion</span>}
+                        <div className="cart-quantity" role="group" aria-label={`Quantité de ${label}`}>
+                          <button type="button" onClick={(event) => subtract(product, quantity, event)} disabled={busy} aria-label={`Retirer une portion de ${label}`}>
+                            <Minus size={15} aria-hidden="true" />
+                          </button>
+                          <span key={quantity} className={animatedId === product.id ? 'cart-value-change' : undefined}>{quantity}</span>
+                          <button type="button" onClick={(event) => onQuantity(product.id, 1, event)} disabled={busy || !product.available}
+                            aria-disabled={quantity >= maxQuantity || undefined} aria-label={`Ajouter une portion de ${label}`}>
+                            <Plus size={15} aria-hidden="true" />
+                          </button>
+                        </div>
                       </div>
-                    )}
-                    <div className="cart-item-info">
-                      <strong>{product.name}</strong>
-                      <span>{product.available ? portionText(product.portion) : 'Indisponible'}</span>
-                      <div className="cart-quantity" role="group" aria-label={`Quantité de ${product.name}`}>
-                        <button type="button" onClick={(event) => subtract(product, quantity, event)} disabled={busy} aria-label={`Retirer une portion de ${product.name}`}>
-                          <Minus size={15} aria-hidden="true" />
-                        </button>
-                        <span key={quantity} className={animatedId === product.id ? 'cart-value-change' : undefined}>{quantity}</span>
-                        <button type="button" onClick={(event) => onQuantity(product.id, 1, event)} disabled={busy || !product.available}
-                          aria-disabled={quantity >= maxQuantity || undefined} aria-label={`Ajouter une portion de ${product.name}`}>
-                          <Plus size={15} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-                    <strong className="cart-line-total">{money(effectivePrice(product) * quantity)}</strong>
-                  </li>
-                ))}
+                      <strong className="cart-line-total">{money(unitPrice * quantity)}</strong>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           )}

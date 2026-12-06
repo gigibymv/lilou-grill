@@ -122,7 +122,7 @@ function Price({ product }) {
   );
 }
 
-function ProductRow({ product, quantity, onQuantity, animate }) {
+function ProductAction({ product, quantity, onQuantity, animate, option = false }) {
   const addButton = useRef(null);
 
   function subtract(event) {
@@ -132,40 +132,48 @@ function ProductRow({ product, quantity, onQuantity, animate }) {
     onQuantity(product.id, -1, event);
   }
 
+  const label = option ? `${product.name} à ${money(effectivePrice(product))}` : product.name;
+  return (
+    <div className="product-action">
+      <Price product={product} />
+      <div className="product-quantity" data-selected={quantity > 0 || undefined} role="group"
+        aria-label={`Quantité de ${label}`}>
+        {quantity > 0 && (
+          <>
+            <button type="button" onClick={subtract} aria-label={`Retirer une portion de ${label}`}>
+              <Minus size={17} aria-hidden="true" />
+            </button>
+            <span key={quantity} className={animate ? 'cart-value-change' : undefined}>{quantity}</span>
+          </>
+        )}
+        <button className="action-button" type="button"
+          ref={addButton} onClick={(event) => onQuantity(product.id, 1, event)}
+          disabled={!product.available} aria-disabled={quantity >= maxQuantity || undefined}
+          aria-label={`Ajouter ${label} au panier`}>
+          <Plus size={20} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ProductRow({ product, grouped, ...controls }) {
+  const Heading = grouped ? 'h4' : 'h3';
   return (
     <article className={product.image ? 'product-row' : 'product-row product-row-no-photo'}>
       {product.image && <div className="product-photo"><ProductImage product={product} /></div>}
       <div className="product-body">
-        <h3>{product.name}</h3>
+        <Heading>{product.name}</Heading>
         <p>{portionText(product.portion)}</p>
         {product.description && <p>{product.description}</p>}
         {!product.available && <span className="portion">Indisponible</span>}
       </div>
-      <div className="product-action">
-        <Price product={product} />
-        <div className="product-quantity" data-selected={quantity > 0 || undefined} role="group"
-          aria-label={`Quantité de ${product.name}`}>
-          {quantity > 0 && (
-            <>
-              <button type="button" onClick={subtract} aria-label={`Retirer une portion de ${product.name}`}>
-                <Minus size={17} aria-hidden="true" />
-              </button>
-              <span key={quantity} className={animate ? 'cart-value-change' : undefined}>{quantity}</span>
-            </>
-          )}
-          <button className="action-button" type="button"
-            ref={addButton} onClick={(event) => onQuantity(product.id, 1, event)}
-            disabled={!product.available} aria-disabled={quantity >= maxQuantity || undefined}
-            aria-label={`Ajouter ${product.name} au panier`}>
-            <Plus size={20} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+      <ProductAction product={product} {...controls} />
     </article>
   );
 }
 
-const specialties = ['Poisson braisé', 'Brochette', 'Saucisse', 'Poulet'];
+const specialties = ['Poisson braisé', 'Brochette de bœuf', 'Saucisse', 'Poulet'];
 
 function HeroSpecialties() {
   return (
@@ -203,18 +211,73 @@ function Showcase({ onSelect, address }) {
         <img src="/images/hero-grillades-braisees.webp"
           srcSet="/images/hero-grillades-braisees-760.webp 760w, /images/hero-grillades-braisees.webp 1448w"
           sizes="(max-width: 680px) calc(100vw - 32px), (max-width: 1280px) 52vw, 650px"
-          alt="Maquereau braisé et brochettes grillées"
+          alt="Maquereau braisé et brochettes de bœuf"
           width="1448" height="1086" fetchPriority="high" />
       </div>
     </section>
   );
 }
 
-function ProductList({ products, cart, onQuantity, animatedId }) {
+function VariantGroup({ name, products, cart, onQuantity, animatedId }) {
+  const photo = products.find((product) => product.image);
+  const namesDiffer = products.some((product) => product.name !== products[0].name);
+  const commonPortion = products.every((product) => product.portion === products[0].portion)
+    ? portionText(products[0].portion)
+    : '';
+  const sorted = [...products].sort((a, b) => effectivePrice(a) - effectivePrice(b));
+  return (
+    <article className="product-group">
+      <header className="product-group-heading">
+        {photo && <div className="product-group-photo"><ProductImage product={photo} /></div>}
+        <div>
+          <h4>{name}</h4>
+          {commonPortion && <p>{commonPortion}</p>}
+        </div>
+      </header>
+      <ul className="product-options">
+        {sorted.map((product) => (
+          <li key={product.id}>
+            {(namesDiffer || !commonPortion || product.description || !product.available) && (
+              <div className="product-option-details">
+                {namesDiffer && <strong>{product.name}</strong>}
+                {!commonPortion && <span>{portionText(product.portion)}</span>}
+                {product.description && <span>{product.description}</span>}
+                {!product.available && <span>Indisponible</span>}
+              </div>
+            )}
+            <ProductAction product={product} quantity={cart[product.id] || 0} onQuantity={onQuantity}
+              animate={animatedId === product.id} option />
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
+
+function groupProducts(products, getName) {
+  const groups = new Map();
+  for (const product of products) {
+    const name = getName(product);
+    const key = name.toLocaleLowerCase('fr');
+    if (!groups.has(key)) groups.set(key, { name, products: [] });
+    groups.get(key).products.push(product);
+  }
+  return [...groups.values()];
+}
+
+function ProductList({ products, cart, onQuantity, animatedId, grouped = false }) {
+  const entries = grouped
+    ? groupProducts(products, (product) => product.subcategory || '').flatMap((group) =>
+      group.name ? [group] : group.products.map((product) => ({ product })))
+    : products.map((product) => ({ product }));
   return (
     <div className="product-list">
-      {products.map((product) => <ProductRow key={product.id} product={product}
-        quantity={cart[product.id] || 0} onQuantity={onQuantity} animate={animatedId === product.id} />)}
+      {entries.map(({ product, name, products: options }) => product ? (
+        <ProductRow key={product.id} product={product} grouped={grouped}
+          quantity={cart[product.id] || 0} onQuantity={onQuantity} animate={animatedId === product.id} />
+      ) : (
+        <VariantGroup key={`group-${name}`} name={name} products={options} cart={cart} onQuantity={onQuantity} animatedId={animatedId} />
+      ))}
     </div>
   );
 }
@@ -228,6 +291,9 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
     : allProducts.filter((product) => (product.category === 'side') === (view === 'sides'));
   const emptyMessage = view === 'deals' ? 'Aucune promotion en cours.' :
     view === 'sides' ? 'Aucun accompagnement au menu pour le moment.' : 'Aucun plat au menu pour le moment.';
+  const families = view !== 'deals' && products.some((product) => product.family)
+    ? groupProducts(products, (product) => product.family || (view === 'sides' ? 'Autres accompagnements' : 'Autres plats'))
+    : [];
 
   return (
     <main id="contenu" className="layout shop">
@@ -250,6 +316,15 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
           <div className="catalog-state" role="status">Chargement du menu…</div>
         ) : products.length === 0 ? (
           <div className="catalog-state">{emptyMessage}</div>
+        ) : families.length ? (
+          <div className="menu-families">
+            {families.map(({ name, products: items }) => (
+              <section className="menu-family" key={name}>
+                <h3>{name}</h3>
+                <ProductList products={items} cart={cart} onQuantity={onQuantity} animatedId={animatedId} grouped />
+              </section>
+            ))}
+          </div>
         ) : (
           <ProductList products={products} cart={cart} onQuantity={onQuantity} animatedId={animatedId} />
         )}

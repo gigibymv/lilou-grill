@@ -38,7 +38,7 @@ async function signIn(app) {
 }
 
 function checkout(first = {}) {
-  return { name: 'Awa', requestId: randomUUID(), items: [{ id: 'maquereau-braise', quantity: 2, price: 3800, ...first }] }
+  return { name: 'Awa', requestId: randomUUID(), items: [{ id: 'maquereau-braise', quantity: 2, price: 2500, ...first }] }
 }
 
 test('checkout protects against duplicate requests, price changes and unavailable products', async (t) => {
@@ -48,14 +48,20 @@ test('checkout protects against duplicate requests, price changes and unavailabl
   assert.equal(catalog.body.address, address)
   assert.equal(catalog.body.demo, true)
   const maquereau = catalog.body.products.find((product) => product.id === 'maquereau-braise')
-  assert.equal(maquereau.discount, 16)
+  assert.equal(maquereau.family, 'Poissons')
+  for (const subcategory of ['Maquereau', 'Carpe']) {
+    const options = catalog.body.products.filter((product) => product.subcategory === subcategory)
+    assert.deepEqual(options.map((product) => product.price), [2500, 3000])
+    assert.ok(options.every((product) => product.family === 'Poissons'))
+  }
+  assert.equal(catalog.body.products.find((product) => product.id === 'brochettes-grillees').discount, 14)
   const stale = await app.request('/api/orders', { method: 'POST', body: checkout({ price: 4500 }) })
   assert.equal(stale.status, 409)
   assert.equal(stale.body.code, 'catalog_changed')
-  assert.equal(stale.body.products.find((product) => product.id === maquereau.id).promoPrice, 3800)
+  assert.equal(stale.body.products.find((product) => product.id === maquereau.id).price, 2500)
   const staffCookie = await signIn(app)
   await app.request('/api/admin/products/carpe-braise', { method: 'PATCH', cookie: staffCookie, body: { available: false } })
-  const unavailable = await app.request('/api/orders', { method: 'POST', body: checkout({ id: 'carpe-braise', price: 6000 }) })
+  const unavailable = await app.request('/api/orders', { method: 'POST', body: checkout({ id: 'carpe-braise', price: 2500 }) })
   assert.equal(unavailable.status, 409)
   assert.equal(unavailable.body.products.find((product) => product.id === 'carpe-braise').available, false)
 
@@ -67,7 +73,7 @@ test('checkout protects against duplicate requests, price changes and unavailabl
   assert.deepEqual(simultaneous.map(({ status }) => status).sort(), [200, 201])
   assert.deepEqual(simultaneous[0].body, simultaneous[1].body)
   const order = simultaneous[0].body.order
-  assert.equal(order.total, 7600)
+  assert.equal(order.total, 5000)
   assert.equal(order.number, 'LG-0001')
   assert.equal(order.status, 'received')
   const conflict = await app.request('/api/orders', { method: 'POST', body: { ...body, name: 'Binta' } })
@@ -101,20 +107,22 @@ test('team can manage a persistent order and edit the catalog without repricing 
     assert.equal((await app.request(`/api/orders/${'x'.repeat(32)}`)).status, 404)
 
     const product = await app.request('/api/admin/products/maquereau-braise', {
-      method: 'PATCH', cookie, body: { promoPrice: 3200, available: false },
+      method: 'PATCH', cookie, body: { promoPrice: 2200, available: false },
     })
-    assert.equal(product.body.product.promoPrice, 3200)
+    assert.equal(product.body.product.promoPrice, 2200)
     const add = await app.request('/api/admin/products', {
       method: 'POST', cookie, body: {
         name: 'Sardines', portion: '3 pièces', description: '', image: '/images/maquereau-braise.webp',
-        price: 4000, promoPrice: null, available: true,
+        price: 4000, promoPrice: null, available: true, family: 'Poissons', subcategory: 'Sardine',
       },
     })
     assert.equal(add.status, 201)
+    assert.equal(add.body.product.subcategory, 'Sardine')
+    assert.equal(add.body.product.family, 'Poissons')
     const orders = await app.request('/api/admin/orders', { cookie })
     assert.equal(orders.body.orders[0].token, undefined)
-    assert.equal(orders.body.orders[0].total, 7600)
-    assert.equal(orders.body.orders[0].items[0].price, 3800)
+    assert.equal(orders.body.orders[0].total, 5000)
+    assert.equal(orders.body.orders[0].items[0].price, 2500)
     const other = await app.request('/api/orders', { method: 'POST', body: checkout({ id: add.body.product.id, price: 4000 }) })
     const cancel = await app.request(`/api/admin/orders/${other.body.order.id}`, { method: 'PATCH', cookie, body: { status: 'cancelled' } })
     assert.equal(cancel.body.order.status, 'cancelled')
@@ -130,7 +138,7 @@ test('team can manage a persistent order and edit the catalog without repricing 
     const cookie = await signIn(resumed)
     const orders = await resumed.request('/api/admin/orders', { cookie })
     assert.equal(orders.body.orders.length, 2)
-    assert.equal(orders.body.orders.find((order) => order.status === 'collected').total, 7600)
+    assert.equal(orders.body.orders.find((order) => order.status === 'collected').total, 5000)
     const catalog = await resumed.request('/api/catalog')
     assert.equal(catalog.body.products.find((product) => product.id === 'maquereau-braise').available, false)
   } finally {

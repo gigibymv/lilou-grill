@@ -390,6 +390,12 @@
   grid-column: 1 / -1;
 }
 
+.lg-admin-variant-help {
+  color: var(--admin-muted);
+  font-size: .8rem;
+  line-height: 1.4;
+}
+
 .lg-admin-photo {
   display: grid;
   gap: 10px;

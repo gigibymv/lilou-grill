@@ -80,25 +80,23 @@ export const demoSides = [
   },
 ]
 
-const demoMains = [
-  {
-    id: 'maquereau-braise',
-    name: 'Maquereau braisé',
-    description: '',
-    portion: '1 poisson',
-    price: 4500,
-    promoPrice: 3800,
-    available: true,
-  },
-  {
-    id: 'carpe-braise',
-    name: 'Carpe braisée',
-    description: '',
-    portion: '1 poisson',
-    price: 6000,
-    promoPrice: null,
-    available: true,
-  },
+const demoFish = [
+  { id: 'maquereau-braise', name: 'Maquereau braisé', subcategory: 'Maquereau' },
+  { id: 'carpe-braise', name: 'Carpe braisée', subcategory: 'Carpe' },
+].flatMap(({ id, ...fish }) => [2500, 3000].map((price) => ({
+  ...fish,
+  id: price === 2500 ? id : `${id}-3000`,
+  image: `/images/${id}.webp`,
+  portion: '1 poisson',
+  description: '',
+  price,
+  promoPrice: null,
+  available: true,
+  category: 'main',
+  family: 'Poissons',
+})))
+
+const demoGrillades = [
   {
     id: 'saucisses-grillees',
     name: 'Saucisses grillées',
@@ -110,13 +108,13 @@ const demoMains = [
   },
   {
     id: 'brochettes-grillees',
-    name: 'Brochettes grillées',
+    name: 'Brochette de bœuf',
     description: '',
     portion: '2 brochettes',
     price: 3500,
     promoPrice: 3000,
     available: true,
   },
-].map((product) => ({ ...product, image: `/images/${product.id}.webp`, category: 'main' }))
+].map((product) => ({ ...product, image: `/images/${product.id}.webp`, category: 'main', family: 'Grillades' }))
 
-export const demoProducts = [...demoMains, ...demoSides]
+export const demoProducts = [...demoFish, ...demoGrillades, ...demoSides]

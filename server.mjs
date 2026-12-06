@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { createReadStream, mkdirSync, statSync } from 'node:fs'
+import { createReadStream, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, extname, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -164,6 +164,9 @@ function openDatabase(filename, demo) {
     if (!productColumns.some(({ name }) => name === 'photo')) {
       database.exec('ALTER TABLE products ADD COLUMN photo TEXT')
     }
+    if (!productColumns.some(({ name }) => name === 'family')) {
+      database.exec(readFileSync(resolve(workspace, 'cloudflare/migrations/0007_product_families.sql'), 'utf8'))
+    }
     for (const column of ['orangeMoneyNumber', 'paymentReference', 'paymentConfirmedAt']) {
       if (!columns.some(({ name }) => name === column)) database.exec(`ALTER TABLE orders ADD COLUMN ${column} TEXT`)
     }
@@ -191,7 +194,7 @@ function transaction(database, action) {
 
 function insertProduct(database, product) {
   database.prepare(`
-    INSERT INTO products (${productFields}, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO products (${productFields}, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(product.id, ...productValues(product), product.photo ?? null)
 }
 
@@ -641,7 +644,7 @@ export function createApp({
             const next = productChanges(patch, id, formatProduct(row))
             database.prepare(`
               UPDATE products SET name = ?, portion = ?, description = ?, image = ?,
-              price = ?, promoPrice = ?, available = ?, category = ?,
+              price = ?, promoPrice = ?, available = ?, category = ?, family = ?, subcategory = ?,
               photo = CASE WHEN image = ? THEN photo ELSE ? END WHERE id = ?
             `).run(...productValues(next), next.image, next.photo, id)
             return formatProduct(next)
