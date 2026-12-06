@@ -1,5 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="12" fill="#0e503c"/>
-  <path d="M25 8c2 10 13 11 13 22a14 14 0 1 1-28 0c0-7 4-12 8-15-1 5 1 8 3 8 3-4 4-9 4-15Z" fill="#ffdc55"/>
-  <path d="M25 24c1 4 7 6 7 10a7 7 0 0 1-14 0c0-4 3-7 7-10Z" fill="#ff634c"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="flame" x1="22%" y1="100%" x2="67%" y2="0%">
+      <stop offset="0%" stop-color="#166442"/>
+      <stop offset="23%" stop-color="#20914B"/>
+      <stop offset="53%" stop-color="#D33432"/>
+      <stop offset="70%" stop-color="#EB5730"/>
+      <stop offset="100%" stop-color="#F4CC31"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="52" fill="#fff8e9"/>
+  <g transform="translate(0 7)">
+    <path fill="#000" d="M21 176c3-13 15-25 20-41 7-23-9-38-8-60 1-23 17-45 35-55 7-4 15 1 12 10-6 22-2 34 6 52 11 26 10 46-4 68-3 5-7 12-9 18h156c11 0 14 7 8 17-15 25-40 45-73 45H85c-36 0-72-22-64-54Z"/>
+    <path fill="url(#flame)" d="M113 140c7-14 10-26 4-42-4-11-9-22-8-36 2-20 17-39 33-47 8-4 14 0 12 9-6 18-2 28 6 45 10 24 8 49-8 67-6 7-14 12-23 15-13 5-21 0-16-11Z"/>
+  </g>
 </svg>
