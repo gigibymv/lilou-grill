@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDown, MapPin, Minus, Plus, ShoppingBag, UserRound } from 'lucide-react';
+import { ArrowDown, MapPin, Minus, Pause, Play, Plus, ShoppingBag, UserRound } from 'lucide-react';
 import Customer from './Customer.jsx';
 import Admin from './Admin.jsx';
 import BrandMark from './BrandMark.jsx';
@@ -165,26 +165,38 @@ function ProductRow({ product, quantity, onQuantity, animate }) {
   );
 }
 
-const specialties = ['Poisson braisé', 'Brochette', 'Saucisse', 'Poulet'];
+// Only what the published menu serves: fish, skewers and sausages.
+const specialties = ['Poisson braisé', 'Brochette', 'Saucisse'];
 
-function HeroSpecialties() {
+function HeroSpecialties({ reducedMotion }) {
+  const [paused, setPaused] = useState(false);
+  // The system setting already keeps the list still, so the pause control only appears when it would move.
+  const moving = !reducedMotion && !paused;
   return (
-    <div className="hero-specialties">
-      <ul className="hero-specialties-list" role="list">
-        {specialties.map((specialty) => <li key={specialty}><span>{specialty}</span></li>)}
-        <li className="hero-specialties-repeat" aria-hidden="true"><span>{specialties[0]}</span></li>
-      </ul>
+    <div className="hero-specialties-row">
+      <div className="hero-specialties" data-paused={reducedMotion || paused || undefined}>
+        <ul className="hero-specialties-list" role="list">
+          {specialties.map((specialty) => <li key={specialty}><span>{specialty}</span></li>)}
+          <li className="hero-specialties-repeat" aria-hidden="true"><span>{specialties[0]}</span></li>
+        </ul>
+      </div>
+      {!reducedMotion && (
+        <button className="hero-motion-toggle" type="button" onClick={() => setPaused(moving)}
+          aria-label={moving ? 'Mettre en pause l’animation des spécialités' : 'Reprendre l’animation des spécialités'}>
+          {moving ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+        </button>
+      )}
     </div>
   );
 }
 
-function Showcase({ onSelect, address }) {
+function Showcase({ onSelect, address, reducedMotion }) {
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-intro">
         <div className="hero-copy">
           <h1 id="hero-title">Grillades inoubliables</h1>
-          <HeroSpecialties />
+          <HeroSpecialties reducedMotion={reducedMotion} />
         </div>
         <div className="hero-order">
           <a className="hero-action action-button" href="/#menu"
@@ -219,7 +231,7 @@ function ProductList({ products, cart, onQuantity, animatedId }) {
   );
 }
 
-function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, animatedId }) {
+function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, animatedId, reducedMotion }) {
   const allProducts = catalog?.products || [];
   const products = view === 'deals'
     ? allProducts.filter((product) => product.available && product.promoPrice != null)
@@ -231,7 +243,7 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
 
   return (
     <main id="contenu" className="layout shop">
-      <Showcase onSelect={onSelect} address={catalog?.address} />
+      <Showcase onSelect={onSelect} address={catalog?.address} reducedMotion={reducedMotion} />
 
       <section id="menu" className="menu-canopy" aria-labelledby="menu-title">
         <div className="menu-head">
@@ -287,7 +299,10 @@ function App() {
   const cartOpener = useRef(null);
   const cartShortcut = useRef(null);
   const firstAdd = useRef(null);
+  const orderedFocus = useRef(false);
+  const trackingFocus = useRef(false);
   const count = Object.values(cart).reduce((total, quantity) => total + quantity, 0);
+  const catalogStatus = catalog ? 'ready' : loadError ? 'error' : 'loading';
 
   function reload() {
     setLoadError(false);
@@ -318,6 +333,7 @@ function App() {
     }
 
     function onPopState() {
+      trackingFocus.current = false;
       setPath(window.location.pathname);
       setView(readMenuCategory());
       setCartOpen(false);
@@ -354,6 +370,7 @@ function App() {
 
   function openCart(event) {
     cartOpener.current = event.currentTarget;
+    orderedFocus.current = false;
     setCartActivity(null);
     setCartOpen(true);
   }
@@ -364,6 +381,8 @@ function App() {
   }
 
   function ordered(order) {
+    orderedFocus.current = true;
+    trackingFocus.current = true;
     setCart({});
     setCartActivity(null);
     setCartOpen(false);
@@ -391,10 +410,10 @@ function App() {
       <Header count={count} onCart={openCart} cartButton={cartButton}
         view={view} onSelect={selectView} shopping={shopping} account={account} reducedMotion={reducedMotion} />
       {team ? <Admin /> : account ? <Customer /> : token ? (
-        <Tracking token={token} address={catalog?.address} reducedMotion={reducedMotion} />
+        <Tracking token={token} address={catalog?.address} reducedMotion={reducedMotion} trackingFocus={trackingFocus} />
       ) : (
         <Shop catalog={catalog} loadError={loadError} reload={reload} view={view} onSelect={selectView}
-          cart={cart} onQuantity={changeQuantity} animatedId={animatedId} />
+          cart={cart} onQuantity={changeQuantity} animatedId={animatedId} reducedMotion={reducedMotion} />
       )}
       <Footer address={catalog?.address} reducedMotion={reducedMotion} />
       {shopping && catalog && count > 0 && (
@@ -403,7 +422,8 @@ function App() {
       )}
       <CartDrawer open={cartOpen} onClose={closeCart} cart={cart} setCart={setCart}
         products={products} summary={summary} onQuantity={changeQuantity} announcement={announcement} animatedId={animatedId}
-        opener={cartOpener} fallbackFocus={cartButton}
+        opener={cartOpener} fallbackFocus={cartButton} orderedFocus={orderedFocus}
+        catalogStatus={catalogStatus} onRetryCatalog={reload}
         onCatalogChange={(products) => setCatalog((current) => current && ({ ...current, products }))}
         onOrdered={ordered} address={catalog?.address} orangeMoney={catalog?.orangeMoney} />
       <span className="sr-only" role="status">{!cartOpen && announcement}</span>

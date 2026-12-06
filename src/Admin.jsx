@@ -10,7 +10,7 @@ import './admin.css';
 const nextStatuses = {
   received: { status: 'preparing', label: 'Préparer' },
   preparing: { status: 'ready', label: 'Marquer prête' },
-  ready: { status: 'collected', label: 'Confirmer le retrait' },
+  ready: { status: 'collected', label: 'Marquer retirée' },
 };
 
 const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
@@ -63,30 +63,53 @@ function Login({ checking, connectionError, onCheck, onLogin }) {
 
 function OrderCard({ order, onUpdate }) {
   const [confirmation, setConfirmation] = useState(null);
+  const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const returnButton = useRef(null);
+  const referenceField = useRef(null);
   const confirmationTrigger = useRef(null);
+  const card = useRef(null);
   const wasConfirming = useRef(false);
   const next = nextStatuses[order.status];
   const payment = order.payment;
+  const refund = payment?.refund;
   const awaitingPayment = order.status === 'received' && payment && !payment.confirmedAt;
 
   const cancelled = order.status === 'cancelled';
   const action = confirmation && confirmation.version === order.statusVersion ? confirmation.action : null;
+  const confirmations = {
+    cancelled: {
+      text: payment?.confirmedAt && !payment.demo
+        ? 'Annuler cette commande payée ? Le remboursement restera à traiter dans Orange Money.'
+        : 'Annuler cette commande ?',
+      label: 'Confirmer l’annulation', danger: true,
+    },
+    collected: { text: 'Le client a bien retiré sa commande ? Cette étape est définitive.', label: 'Confirmer le retrait' },
+    reactivate: { text: `Retour au statut « ${statuses[order.cancelledFrom ?? 'received']} ».`, label: 'Confirmer la réactivation' },
+    'record-refund': {
+      text: `Confirmez-vous avoir vérifié dans Orange Money le remboursement de ${money(order.total)} ? Il ne sera plus possible de réactiver cette commande.`,
+      label: 'Confirmer le remboursement',
+    },
+    'staff-reference': { label: 'Valider avec cette référence' },
+  };
 
   useLayoutEffect(() => {
-    if (action) returnButton.current?.focus({ preventScroll: true });
-    else if (wasConfirming.current) confirmationTrigger.current?.focus({ preventScroll: true });
+    if (action === 'staff-reference') referenceField.current?.focus({ preventScroll: true });
+    else if (action) returnButton.current?.focus({ preventScroll: true });
+    else if (wasConfirming.current && confirmationTrigger.current) {
+      card.current?.querySelector('[data-order-action="' + confirmationTrigger.current + '"]')
+        ?.focus({ preventScroll: true });
+    }
     wasConfirming.current = Boolean(action);
   }, [action]);
 
-  async function update(status) {
+  async function update(status, input) {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
     try {
-      if (await onUpdate(order, status)) setConfirmation(null);
+      if (await onUpdate(order, status, input)) setConfirmation(null);
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -94,11 +117,13 @@ function OrderCard({ order, onUpdate }) {
   }
 
   function ask(action) {
+    confirmationTrigger.current = action;
+    if (action === 'staff-reference') setReference('');
     setConfirmation({ action, version: order.statusVersion });
   }
 
   return (
-    <article className="lg-admin-order">
+    <article ref={card} className="lg-admin-order">
       <header className="lg-admin-order-heading">
         <h3>Commande {order.number}</h3>
         <span className={`lg-admin-state lg-admin-state-${awaitingPayment ? 'payment' : order.status}`}>{orderStatus(order)}</span>
@@ -123,39 +148,77 @@ function OrderCard({ order, onUpdate }) {
         <span>{payment ? payment.confirmedAt ? 'Payé par Orange Money' : 'Total Orange Money' : 'Total à payer sur place'}</span>
         <strong>{money(order.total)}</strong>
       </div>
-      {payment?.reference && <p className="lg-admin-payment-info">Référence Orange Money <strong>{payment.reference}</strong></p>}
+      {payment?.reference && <p className="lg-admin-payment-info">Référence Orange Money <strong>{payment.reference}</strong>
+        {payment.source === 'staff' && ' (saisie par l’équipe)'}</p>}
       {awaitingPayment && <p className="lg-admin-payment-info">{payment.reference
-        ? payment.demo ? 'Référence de démonstration.' : 'Vérifiez le montant et la référence dans votre compte Orange Money.'
-        : 'Le client doit transmettre la référence du transfert.'}</p>}
-      {(next || cancelled) && (
+        ? payment.demo ? 'Référence de démonstration.' : 'Vérifiez le montant et la référence dans votre compte Orange Money. Si elle est erronée, saisissez celle que vous avez vérifiée.'
+        : 'Le client n’a pas transmis de référence. Saisissez celle que vous avez vérifiée dans Orange Money.'}</p>}
+      {refund && <p className="lg-admin-payment-info">{refund.status === 'recorded'
+        ? `Remboursement consigné le ${dateFormatter.format(new Date(refund.recordedAt))}. Cette commande ne peut plus être réactivée.`
+        : 'Remboursement à traiter : effectuez-le dans Orange Money, puis consignez-le ici.'}</p>}
+      {(next || cancelled) && (!cancelled || refund?.status !== 'recorded') && (
         <div className="lg-admin-order-actions">
-          {action ? (
+          {action === 'staff-reference' ? (
+            <form className="lg-admin-reference-form" onSubmit={(event) => {
+              event.preventDefault();
+              if (reference.trim()) update('staff-reference', reference.trim());
+            }}>
+              <label htmlFor={`staff-reference-${order.id}`}>Référence vérifiée dans Orange Money</label>
+              <input ref={referenceField} id={`staff-reference-${order.id}`} value={reference} maxLength={80}
+                autoComplete="off" required disabled={busy} aria-describedby={`staff-reference-help-${order.id}`}
+                onChange={(event) => setReference(event.target.value)} />
+              <p id={`staff-reference-help-${order.id}`}>
+                Elle remplace la référence du client et valide le paiement. Vérifiez le montant {money(order.total)} avant de continuer.
+              </p>
+              <div>
+                <button className="lg-admin-secondary action-button action-button--paper" type="button"
+                  disabled={busy} onClick={() => setConfirmation(null)}>Revenir</button>
+                <button className="lg-admin-primary action-button" type="submit" disabled={busy || !reference.trim()}>
+                  {busy ? 'Validation…' : confirmations['staff-reference'].label}
+                </button>
+              </div>
+            </form>
+          ) : action ? (
             <>
-              <p>{cancelled ? `Retour au statut «\u00a0${statuses[order.cancelledFrom ?? 'received']}\u00a0».` :
-                payment?.confirmedAt && !payment.demo
-                  ? 'Annuler cette commande payée ? Le remboursement se fait dans Orange Money.'
-                  : 'Annuler cette commande ?'}</p>
+              <p>{action === 'reactivate' ? `Retour au statut «\u00a0${statuses[order.cancelledFrom ?? 'received']}\u00a0».` :
+                confirmations[action].text}</p>
               <button ref={returnButton} className="lg-admin-secondary action-button action-button--paper" type="button"
                 disabled={busy} onClick={() => setConfirmation(null)}>Revenir</button>
-              <button className={cancelled ? 'lg-admin-primary action-button' : 'lg-admin-danger action-button action-button--danger'}
+              <button className={confirmations[action].danger ? 'lg-admin-danger action-button action-button--danger' : 'lg-admin-primary action-button'}
                 type="button" disabled={busy} onClick={() => update(action)}>
-                {busy ? 'Mise à jour…' : cancelled ? 'Confirmer la réactivation' : 'Confirmer l’annulation'}
+                {busy ? 'Mise à jour…' : confirmations[action].label}
               </button>
             </>
           ) : cancelled ? (
-            <button ref={confirmationTrigger} className="lg-admin-primary action-button" type="button"
-              disabled={busy} onClick={() => ask('reactivate')}>Réactiver la commande</button>
+            <>
+              {refund?.status === 'due' && (
+                <button className="lg-admin-secondary action-button action-button--paper" type="button"
+                  disabled={busy} data-order-action="record-refund" onClick={() => ask('record-refund')}>Consigner le remboursement</button>
+              )}
+              <button className="lg-admin-primary action-button" type="button"
+                disabled={busy} data-order-action="reactivate" onClick={() => ask('reactivate')}>Réactiver la commande</button>
+            </>
           ) : (
             <>
-              <button ref={confirmationTrigger} className="lg-admin-secondary action-button action-button--paper" type="button"
-                disabled={busy} onClick={() => ask('cancelled')}>Annuler</button>
+              <button className="lg-admin-secondary action-button action-button--paper" type="button"
+                disabled={busy} data-order-action="cancelled" onClick={() => ask('cancelled')}>Annuler</button>
               {awaitingPayment ? (
-                <button className="lg-admin-primary action-button" type="button" disabled={busy || !payment.reference}
-                  onClick={() => update('confirm-payment')}>
-                  {busy ? 'Validation…' : 'Valider le paiement'}
-                </button>
+                <>
+                  <button className={payment.reference ? 'lg-admin-secondary action-button action-button--paper' : 'lg-admin-primary action-button'}
+                    type="button" disabled={busy} data-order-action="staff-reference" onClick={() => ask('staff-reference')}>
+                    {payment.reference ? 'Saisir une autre référence' : 'Saisir la référence vérifiée'}
+                  </button>
+                  {payment.reference && (
+                    <button className="lg-admin-primary action-button" type="button" disabled={busy}
+                      onClick={() => update('confirm-payment')}>
+                      {busy ? 'Validation…' : 'Valider le paiement'}
+                    </button>
+                  )}
+                </>
               ) : (
-                <button className="lg-admin-primary action-button" type="button" disabled={busy} onClick={() => update(next.status)}>
+                <button className="lg-admin-primary action-button" type="button" disabled={busy}
+                  data-order-action={next.status === 'collected' ? 'collected' : undefined}
+                  onClick={() => next.status === 'collected' ? ask('collected') : update(next.status)}>
                   {busy ? 'Mise à jour…' : next.label}
                 </button>
               )}
@@ -167,7 +230,7 @@ function OrderCard({ order, onUpdate }) {
   );
 }
 
-function Orders({ orders, onUpdate, onConfirmPayment }) {
+function Orders({ orders, onUpdate, onConfirmPayment, onRecordRefund }) {
   const [archive, setArchive] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const title = useRef(null);
@@ -177,14 +240,25 @@ function Orders({ orders, onUpdate, onConfirmPayment }) {
     if (feedback?.focus) title.current?.focus();
   }, [feedback]);
 
-  async function update(order, status) {
+  async function update(order, status, input) {
     setFeedback(null);
+    const { id, statusVersion: expectedVersion } = order;
     try {
       const updated = status === 'confirm-payment'
-        ? await onConfirmPayment(order.id, order.payment.reference)
-        : await onUpdate(order.id, { status, expectedVersion: order.statusVersion });
+        ? await onConfirmPayment(id, { reference: order.payment.reference, expectedVersion })
+        : status === 'staff-reference'
+          ? await onConfirmPayment(id, { reference: input, staffReference: true, expectedVersion })
+          : status === 'record-refund'
+            ? await onRecordRefund(id, { verified: true, expectedVersion })
+            : await onUpdate(id, { status, expectedVersion });
       if (status === 'confirm-payment') {
         setFeedback({ text: `Paiement de la commande ${updated.number} validé.` });
+      } else if (status === 'staff-reference') {
+        setFeedback({ text: `Paiement de la commande ${updated.number} validé avec la référence ${updated.payment.reference} saisie par l’équipe.` });
+      } else if (status === 'record-refund') {
+        setFeedback({ text: `Remboursement de la commande ${updated.number} consigné.`, focus: true });
+      } else if (status === 'collected') {
+        setFeedback({ text: `Commande ${updated.number} retirée.`, focus: true });
       } else if (status === 'reactivate') {
         setArchive(false);
         setFeedback({ text: `Commande ${updated.number} réactivée. Statut «\u00a0${statuses[updated.status]}\u00a0».`, focus: true });
@@ -334,10 +408,10 @@ function ProductForm({ product, onClose, onSave }) {
             </label>
           </details>
         </div>
-        <label>Prix habituel (XOF)
+        <label>Prix habituel (F CFA)
           <input name="price" type="number" value={values.price} onChange={change} required min={1} max={10000000} step={1} />
         </label>
-        <label>Prix promotionnel (XOF)
+        <label>Prix promotionnel (F CFA)
           <input name="promoPrice" type="number" value={values.promoPrice ?? ''} onChange={change} min={1} max={10000000} step={1} />
         </label>
         <label className="lg-admin-checkbox lg-admin-field-wide">
@@ -566,7 +640,8 @@ export default function Admin() {
           {visible && (tab === 'orders' ? (
             <Orders orders={visible}
               onUpdate={(id, change) => update(`/api/admin/orders/${id}`, 'PATCH', change, 'order')}
-              onConfirmPayment={(id, reference) => update(`/api/admin/orders/${id}/payment`, 'PUT', { reference }, 'order')} />
+              onConfirmPayment={(id, confirmation) => update(`/api/admin/orders/${id}/payment`, 'PUT', confirmation, 'order')}
+              onRecordRefund={(id, change) => update(`/api/admin/orders/${id}/refund`, 'PUT', change, 'order')} />
           ) : (
             <Products products={visible} onSave={(id, product) => (
               update(id ? `/api/admin/products/${id}` : '/api/admin/products', id ? 'PATCH' : 'POST', product, 'product')

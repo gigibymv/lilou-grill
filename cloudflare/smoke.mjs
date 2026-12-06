@@ -53,7 +53,7 @@ const stale = await request('POST', '/api/orders', { ...body, requestId: randomU
 assert.equal(stale.status, 409)
 assert.equal(stale.data.code, 'catalog_changed')
 
-const phone = `+1202${randomInt(1000000, 10000000)}`
+const phone = `+1202${randomInt(2000000, 10000000)}`
 const client = { name: 'Awa', phone, password: 'cloudflare-local-mot-de-passe' }
 const registration = await request('POST', '/api/customer/register', client)
 assert.equal(registration.status, 201, JSON.stringify(registration.data))
@@ -106,7 +106,13 @@ if (catalog.data.orangeMoney) {
   assert.equal((await request('PUT', trackingPayment, { reference })).data.order.payment.reference, reference)
   assert.equal((await request('PUT', `${staffOrder}/payment`, { reference: 'OTHER' }, staff.cookie)).status, 409)
   assert.equal((await request('PATCH', staffOrder, { status: 'preparing' }, staff.cookie)).status, 409)
-  const confirmation = await request('PUT', `${staffOrder}/payment`, { reference }, staff.cookie)
+  const staleReference = await request('PUT', `${staffOrder}/payment`, {
+    reference, staffReference: true, expectedVersion: reactivated.data.order.statusVersion,
+  }, staff.cookie)
+  assert.equal(staleReference.data.code, 'order_status_changed')
+  const confirmation = await request('PUT', `${staffOrder}/payment`, {
+    reference, expectedVersion: reactivated.data.order.statusVersion + 1,
+  }, staff.cookie)
   assert.equal(confirmation.status, 200, JSON.stringify(confirmation.data))
   assert.ok(confirmation.data.order.payment.confirmedAt)
   assert.equal((await changeStatus('cancelled', reactivated.data.order.statusVersion)).data.code, 'order_status_changed')
@@ -155,6 +161,13 @@ const autoOrder = simultaneous[0].data.order
 assert.equal((await post(autoBody, outsider.cookie)).data.code, 'request_conflict')
 assert.equal((await post({ ...autoBody, requestId: randomUUID() }, outsider.cookie)).data.code, 'checkout_account_exists')
 assert.equal((await get('/api/customer/orders', outsider.cookie)).status, 401)
+const guestBody = { ...autoBody, requestId: randomUUID(), guest: true }
+const guest = await post(guestBody, outsider.cookie)
+assert.equal(guest.status, 201)
+assert.equal((await post(guestBody, outsider.cookie)).data.order.token, guest.data.order.token)
+assert.equal((await get('/api/orders/' + guest.data.order.token)).data.order.inAccount, undefined)
+assert.equal((await get('/api/customer/orders', outsider.cookie)).status, 401)
+assert.equal((await get('/api/customer/orders', pickup.cookie)).data.orders.length, 1)
 assert.deepEqual((await get('/api/customer/session', pickup.cookie)).data.customer,
   { name: autoBody.name, phone: autoPhone, needsPassword: true })
 const setPassword = await request('POST', '/api/customer/password', { password: client.password }, pickup.cookie)

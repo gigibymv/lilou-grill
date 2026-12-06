@@ -108,6 +108,22 @@
 .customer-feedback { color: var(--accent-dark); }
 .customer-session-error { margin-bottom: 18px; }
 
+.customer-signout-warning {
+  display: grid;
+  gap: 10px;
+  max-width: 44rem;
+  margin-bottom: 22px;
+  padding: 12px 14px;
+  border: 1px solid #e5b39d;
+  border-inline-start: 3px solid #ad4b31;
+  border-radius: var(--radius-field);
+  background: #fff0e6;
+  color: #742f1e;
+}
+
+.customer-signout-warning p { margin: 0; line-height: 1.45; }
+.customer-signout-warning > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+
 .customer-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
