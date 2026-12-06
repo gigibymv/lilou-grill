@@ -14,7 +14,7 @@ const password = 'test-password-2026'
 const address = '12, rue du Marché'
 
 async function start(options = {}) {
-  const server = createApp({ dbPath: ':memory:', demo: true, password, address, ...options })
+  const server = createApp({ dbPath: ':memory:', demo: true, password, address, orangeMoneyNumber: null, ...options })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = `http://127.0.0.1:${server.address().port}`
@@ -136,6 +136,45 @@ test('team can manage a persistent order and edit the catalog without repricing 
   } finally {
     await resumed.stop()
   }
+})
+
+test('only staff can confirm a matching Orange Money transfer before preparation', async (t) => {
+  const orangeMoneyNumber = '+237 6 00 00 00 00'
+  const app = await start({ orangeMoneyNumber })
+  t.after(app.stop)
+  const cookie = await signIn(app)
+  assert.equal((await app.request('/api/catalog')).body.orangeMoney, true)
+  const created = await app.request('/api/orders', { method: 'POST', body: { ...checkout(), payment: null } })
+  assert.equal(created.status, 201)
+  const { id, token, payment } = created.body.order
+  assert.deepEqual(payment, { number: '+237 000 000 000', reference: null, confirmedAt: null, demo: true })
+  const update = (status) => app.request(`/api/admin/orders/${id}`, { method: 'PATCH', cookie, body: { status } })
+  const report = (target, reference) => app.request(`/api/orders/${target}/payment`, { method: 'PUT', body: { reference } })
+  const confirm = (target, reference, staff = cookie) => app.request(`/api/admin/orders/${target}/payment`, {
+    method: 'PUT', cookie: staff, body: { reference },
+  })
+  assert.equal((await update('preparing')).status, 409)
+  assert.equal((await update('ready')).status, 409)
+  assert.equal((await update('collected')).status, 409)
+  assert.equal((await report('x'.repeat(32), 'MP123')).status, 404)
+  assert.equal((await report(token, 'référence invalide')).status, 400)
+  assert.equal((await confirm(id, 'MP123', null)).status, 401)
+  assert.equal((await confirm(id, 'MP123')).status, 409)
+  assert.equal((await report(token, 'mp123')).body.order.payment.reference, 'MP123')
+  assert.equal((await report(token, 'MP124')).status, 200)
+  assert.equal((await confirm(id, 'MP123')).status, 409)
+  assert.equal((await update('preparing')).status, 409)
+  const verified = await confirm(id, 'MP124')
+  assert.ok(verified.body.order.payment.confirmedAt)
+  assert.equal((await confirm(id, 'MP124')).body.order.payment.confirmedAt, verified.body.order.payment.confirmedAt)
+  assert.equal((await report(token, 'MP125')).status, 409)
+  assert.equal((await update('preparing')).body.order.status, 'preparing')
+  const tracked = await app.request(`/api/orders/${token}`)
+  assert.equal(tracked.body.order.payment.confirmedAt, verified.body.order.payment.confirmedAt)
+
+  const second = (await app.request('/api/orders', { method: 'POST', body: checkout() })).body.order
+  assert.equal((await report(second.token, 'mp124')).status, 200)
+  assert.match((await confirm(second.id, 'MP124')).body.error, /déjà été validé/)
 })
 
 const customerPassword = 'ma-phrase-pour-lilou'

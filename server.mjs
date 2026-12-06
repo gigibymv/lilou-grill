@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { demoProducts, demoSides, legacyDemoProductsSnapshot } from './seed.mjs'
 import {
   ApiError, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder, formatTrackingOrder, hashPassword,
-  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orderInput, orderStatusUpdate, requiredText,
+  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orangeMoneyRecipient, orderInput, orderStatusUpdate,
+  readPaymentReference, requiredText,
   unchangedStaffOrder, maxProductBodyBytes,
   productChanges, productFields, productPhotoHeaders, productPhotoRoute, productValues,
 } from './api-shared.mjs'
@@ -163,6 +164,13 @@ function openDatabase(filename, demo) {
     if (!productColumns.some(({ name }) => name === 'photo')) {
       database.exec('ALTER TABLE products ADD COLUMN photo TEXT')
     }
+    for (const column of ['orangeMoneyNumber', 'paymentReference', 'paymentConfirmedAt']) {
+      if (!columns.some(({ name }) => name === column)) database.exec(`ALTER TABLE orders ADD COLUMN ${column} TEXT`)
+    }
+    database.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS confirmed_payment_reference
+      ON orders (paymentReference) WHERE paymentConfirmedAt IS NOT NULL
+    `)
     database.exec('CREATE INDEX IF NOT EXISTS order_customer_history ON orders (customerId, id DESC)')
     if (demo) seedDemoCatalog(database)
   })
@@ -191,7 +199,7 @@ function products(database) {
   return database.prepare(`SELECT ${productFields} FROM products ORDER BY rowid`).all().map(formatProduct)
 }
 
-function createOrder(database, body, address, customer, checkout = {}) {
+function createOrder(database, body, address, customer, checkout = {}, orangeMoneyNumber) {
   const { name, requestId, lines } = orderInput({ ...body, name: body.name ?? customer?.name })
   const { phone = null, sessionHash } = checkout
   const sorted = [...lines].sort((a, b) => a.id.localeCompare(b.id))
@@ -239,10 +247,10 @@ function createOrder(database, body, address, customer, checkout = {}) {
       `).run(sessionHash, customerId, Date.now() + customerSessionLength)
     }
     const result = database.prepare(`
-      INSERT INTO orders (name, token, requestId, requestHash, status, total, items, createdAt, customerId, phone)
-      VALUES (?, ?, ?, ?, 'received', ?, ?, ?, ?, ?)
-    `).run(name, token, requestId, requestHash, total, items, createdAt, customerId, phone)
-    const row = { id: result.lastInsertRowid, name, token, status: 'received', total, items, createdAt }
+      INSERT INTO orders (name, token, requestId, requestHash, status, total, items, createdAt, customerId, phone, orangeMoneyNumber)
+      VALUES (?, ?, ?, ?, 'received', ?, ?, ?, ?, ?, ?)
+    `).run(name, token, requestId, requestHash, total, items, createdAt, customerId, phone, orangeMoneyNumber)
+    const row = { id: result.lastInsertRowid, name, token, status: 'received', total, items, createdAt, orangeMoneyNumber }
     return { order: formatOrder(row, address, true), status: 201 }
   })
 }
@@ -270,6 +278,40 @@ function updateOrder(database, id, change, address) {
     if (updated) return formatStaffOrder(updated, address)
     const row = database.prepare('SELECT * FROM orders WHERE id = ?').get(id)
     return unchangedStaffOrder(row, change, address)
+  })
+}
+
+function reportPayment(database, token, reference, address) {
+  return transaction(database, () => {
+    const row = database.prepare('SELECT * FROM orders WHERE token = ?').get(token)
+    if (!row) throw new ApiError(404, 'Commande introuvable.')
+    if (!row.orangeMoneyNumber || row.status !== 'received' || row.paymentConfirmedAt) {
+      throw new ApiError(409, 'Cette commande ne peut plus recevoir de référence de paiement.')
+    }
+    database.prepare('UPDATE orders SET paymentReference = ? WHERE id = ?').run(reference, row.id)
+    return formatTrackingOrder({ ...row, paymentReference: reference }, address)
+  })
+}
+
+function confirmPayment(database, id, reference, address) {
+  return transaction(database, () => {
+    const row = database.prepare('SELECT * FROM orders WHERE id = ?').get(id)
+    if (!row) throw new ApiError(404, 'Commande introuvable.')
+    if (!row.orangeMoneyNumber || row.status === 'cancelled' || row.paymentReference !== reference) {
+      throw new ApiError(409, 'La référence de paiement n’est plus disponible. Actualisez la commande.')
+    }
+    if (row.paymentConfirmedAt) return formatStaffOrder(row, address)
+    if (row.status !== 'received') {
+      throw new ApiError(409, 'La référence de paiement n’est plus disponible. Actualisez la commande.')
+    }
+    const used = database.prepare(`
+      SELECT 1 FROM orders WHERE paymentReference = ? AND paymentConfirmedAt IS NOT NULL
+    `).get(reference)
+    if (used) throw new ApiError(409, 'Ce transfert a déjà été validé pour une autre commande.')
+    const paymentConfirmedAt = new Date().toISOString()
+    const updated = database.prepare(`UPDATE orders SET paymentConfirmedAt = ?, statusVersion = statusVersion + 1
+      WHERE id = ? RETURNING *`).get(paymentConfirmedAt, id)
+    return formatStaffOrder(updated, address)
   })
 }
 
@@ -332,7 +374,9 @@ export function createApp({
   password = process.env.ADMIN_PASSWORD,
   dist = resolve(workspace, 'dist'),
   secureCookie = process.env.SECURE_COOKIE === 'true',
+  orangeMoneyNumber = process.env.ORANGE_MONEY_NUMBER,
 } = {}) {
+  const recipient = orangeMoneyRecipient(orangeMoneyNumber, demo)
   if (!demo && (!address || typeof password !== 'string' || password.length < 12)) {
     throw new Error('Hors démonstration, renseignez PICKUP_ADDRESS et un ADMIN_PASSWORD de 12 caractères minimum.')
   }
@@ -459,7 +503,7 @@ export function createApp({
         throw new ApiError(403, 'Cette requête est refusée.')
       }
       if (method === 'GET' && pathname === '/api/catalog') {
-        return send(response, 200, { products: products(database), address, demo })
+        return send(response, 200, { products: products(database), address, demo, orangeMoney: Boolean(recipient) })
       }
       const photoRoute = productPhotoRoute.exec(pathname)
       if (photoRoute && (method === 'GET' || method === 'HEAD')) {
@@ -490,7 +534,7 @@ export function createApp({
             limitCustomerAuth(request, true)
           }
         }
-        const { order, status } = createOrder(database, body, address, customer, checkout)
+        const { order, status } = createOrder(database, body, address, customer, checkout, recipient)
         return send(response, status, { order })
       }
       const tracking = /^\/api\/orders\/([\w-]{32})$/.exec(pathname)
@@ -498,6 +542,12 @@ export function createApp({
         const row = database.prepare('SELECT * FROM orders WHERE token = ?').get(tracking[1])
         if (!row) throw new ApiError(404, 'Commande introuvable.')
         return send(response, 200, { order: formatTrackingOrder(row, address) })
+      }
+      const paymentRoute = /^\/api\/orders\/([\w-]{32})\/payment$/.exec(pathname)
+      if (method === 'PUT' && paymentRoute) {
+        const { reference } = await readJson(request)
+        const order = reportPayment(database, paymentRoute[1], readPaymentReference(reference), address)
+        return send(response, 200, { order })
       }
       if (pathname.startsWith('/api/customer/')) {
         if (method === 'POST' && pathname === '/api/customer/register') {
@@ -565,6 +615,12 @@ export function createApp({
         if (['PATCH', 'PUT'].includes(method) && orderRoute) {
           const change = await readJson(request)
           const order = updateOrder(database, Number(orderRoute[1]), change, address)
+          return send(response, 200, { order })
+        }
+        const orderPaymentRoute = /^\/api\/admin\/orders\/(\d{1,15})\/payment$/.exec(pathname)
+        if (method === 'PUT' && orderPaymentRoute) {
+          const { reference } = await readJson(request)
+          const order = confirmPayment(database, Number(orderPaymentRoute[1]), readPaymentReference(reference), address)
           return send(response, 200, { order })
         }
         if (pathname === '/api/admin/products') {

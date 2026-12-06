@@ -3,7 +3,7 @@ import {
   Check, ClipboardList, Fish, ImageOff,
   LogOut, Pencil, Plus, RefreshCw, X,
 } from 'lucide-react';
-import { api, discount, money, portionText, statuses } from './shared.js';
+import { api, discount, money, orderStatus, portionText, statuses } from './shared.js';
 import { productPhoto } from './product-photo.js';
 import './admin.css';
 
@@ -69,6 +69,9 @@ function OrderCard({ order, onUpdate }) {
   const confirmationTrigger = useRef(null);
   const wasConfirming = useRef(false);
   const next = nextStatuses[order.status];
+  const payment = order.payment;
+  const awaitingPayment = order.status === 'received' && payment && !payment.confirmedAt;
+
   const cancelled = order.status === 'cancelled';
   const action = confirmation && confirmation.version === order.statusVersion ? confirmation.action : null;
 
@@ -97,14 +100,14 @@ function OrderCard({ order, onUpdate }) {
   return (
     <article className="lg-admin-order">
       <header className="lg-admin-order-heading">
+        <h3>Commande {order.number}</h3>
+        <span className={`lg-admin-state lg-admin-state-${awaitingPayment ? 'payment' : order.status}`}>{orderStatus(order)}</span>
         <div>
-          <h3>Commande {order.number}</h3>
           <p>{order.name}, {' '}
             <time dateTime={order.createdAt}>{dateFormatter.format(new Date(order.createdAt))}</time>
           </p>
           {order.phone && <a className="lg-admin-order-phone" href={`tel:${order.phone}`}>{order.phone}</a>}
         </div>
-        <span className={`lg-admin-state lg-admin-state-${order.status}`}>{statuses[order.status]}</span>
       </header>
       <ul className="lg-admin-order-items">
         {order.items.map((item) => (
@@ -117,14 +120,21 @@ function OrderCard({ order, onUpdate }) {
         ))}
       </ul>
       <div className="lg-admin-order-total">
-        <span>{next ? 'Total à payer sur place' : 'Total de la commande'}</span><strong>{money(order.total)}</strong>
+        <span>{payment ? payment.confirmedAt ? 'Payé par Orange Money' : 'Total Orange Money' : 'Total à payer sur place'}</span>
+        <strong>{money(order.total)}</strong>
       </div>
+      {payment?.reference && <p className="lg-admin-payment-info">Référence Orange Money <strong>{payment.reference}</strong></p>}
+      {awaitingPayment && <p className="lg-admin-payment-info">{payment.reference
+        ? payment.demo ? 'Référence de démonstration.' : 'Vérifiez le montant et la référence dans votre compte Orange Money.'
+        : 'Le client doit transmettre la référence du transfert.'}</p>}
       {(next || cancelled) && (
         <div className="lg-admin-order-actions">
           {action ? (
             <>
               <p>{cancelled ? `Retour au statut «\u00a0${statuses[order.cancelledFrom ?? 'received']}\u00a0».` :
-                'Annuler cette commande ?'}</p>
+                payment?.confirmedAt && !payment.demo
+                  ? 'Annuler cette commande payée ? Le remboursement se fait dans Orange Money.'
+                  : 'Annuler cette commande ?'}</p>
               <button ref={returnButton} className="lg-admin-secondary action-button action-button--paper" type="button"
                 disabled={busy} onClick={() => setConfirmation(null)}>Revenir</button>
               <button className={cancelled ? 'lg-admin-primary action-button' : 'lg-admin-danger action-button action-button--danger'}
@@ -139,9 +149,16 @@ function OrderCard({ order, onUpdate }) {
             <>
               <button ref={confirmationTrigger} className="lg-admin-secondary action-button action-button--paper" type="button"
                 disabled={busy} onClick={() => ask('cancelled')}>Annuler</button>
-              <button className="lg-admin-primary action-button" type="button" disabled={busy} onClick={() => update(next.status)}>
-                {busy ? 'Mise à jour…' : next.label}
-              </button>
+              {awaitingPayment ? (
+                <button className="lg-admin-primary action-button" type="button" disabled={busy || !payment.reference}
+                  onClick={() => update('confirm-payment')}>
+                  {busy ? 'Validation…' : 'Valider le paiement'}
+                </button>
+              ) : (
+                <button className="lg-admin-primary action-button" type="button" disabled={busy} onClick={() => update(next.status)}>
+                  {busy ? 'Mise à jour…' : next.label}
+                </button>
+              )}
             </>
           )}
         </div>
@@ -150,7 +167,7 @@ function OrderCard({ order, onUpdate }) {
   );
 }
 
-function Orders({ orders, onUpdate }) {
+function Orders({ orders, onUpdate, onConfirmPayment }) {
   const [archive, setArchive] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const title = useRef(null);
@@ -163,8 +180,12 @@ function Orders({ orders, onUpdate }) {
   async function update(order, status) {
     setFeedback(null);
     try {
-      const updated = await onUpdate(order.id, { status, expectedVersion: order.statusVersion });
-      if (status === 'reactivate') {
+      const updated = status === 'confirm-payment'
+        ? await onConfirmPayment(order.id, order.payment.reference)
+        : await onUpdate(order.id, { status, expectedVersion: order.statusVersion });
+      if (status === 'confirm-payment') {
+        setFeedback({ text: `Paiement de la commande ${updated.number} validé.` });
+      } else if (status === 'reactivate') {
         setArchive(false);
         setFeedback({ text: `Commande ${updated.number} réactivée. Statut «\u00a0${statuses[updated.status]}\u00a0».`, focus: true });
       } else if (status === 'cancelled') {
@@ -543,7 +564,9 @@ export default function Admin() {
           {error && <p className="lg-admin-error" role="alert">{error}</p>}
           {!visible && !error && <p role="status">Chargement…</p>}
           {visible && (tab === 'orders' ? (
-            <Orders orders={visible} onUpdate={(id, change) => update(`/api/admin/orders/${id}`, 'PATCH', change, 'order')} />
+            <Orders orders={visible}
+              onUpdate={(id, change) => update(`/api/admin/orders/${id}`, 'PATCH', change, 'order')}
+              onConfirmPayment={(id, reference) => update(`/api/admin/orders/${id}/payment`, 'PUT', { reference }, 'order')} />
           ) : (
             <Products products={visible} onSave={(id, product) => (
               update(id ? `/api/admin/products/${id}` : '/api/admin/products', id ? 'PATCH' : 'POST', product, 'product')

@@ -408,7 +408,7 @@ function App() {
         products={products} summary={summary} onQuantity={changeQuantity} announcement={announcement} animatedId={animatedId}
         opener={cartOpener} fallbackFocus={cartButton}
         onCatalogChange={(products) => setCatalog((current) => current && ({ ...current, products }))}
-        onOrdered={ordered} address={catalog?.address} />
+        onOrdered={ordered} address={catalog?.address} orangeMoney={catalog?.orangeMoney} />
       <span className="sr-only" role="status">{!cartOpen && announcement}</span>
     </>
   );

@@ -120,6 +120,8 @@ function formatProduct(row) {
   }
 }
 
+const demoOrangeMoneyNumber = '+237 000 000 000'
+
 function formatOrder(row, address, withToken = false) {
   const { id, name, status, total, items, createdAt, token } = row
   const number = `LG-${String(id).padStart(4, '0')}`
@@ -132,6 +134,14 @@ function formatOrder(row, address, withToken = false) {
     items: JSON.parse(items),
     createdAt,
     address,
+    ...(row.orangeMoneyNumber ? {
+      payment: {
+        number: row.orangeMoneyNumber,
+        reference: row.paymentReference ?? null,
+        confirmedAt: row.paymentConfirmedAt ?? null,
+        ...(row.orangeMoneyNumber === demoOrangeMoneyNumber ? { demo: true } : {}),
+      },
+    } : {}),
     ...(withToken ? { token } : {}),
   }
 }
@@ -166,8 +176,9 @@ function orderStatusUpdate(id, { status, expectedVersion }) {
   return {
     sql: `UPDATE orders SET status = ?, cancelledFrom = CASE WHEN ? = 'cancelled' THEN status ELSE NULL END,
       statusVersion = statusVersion + 1
-      WHERE id = ? AND status IN (${slots}) AND (? IS NULL OR statusVersion = ?) RETURNING *`,
-    bindings: [status, status, id, ...allowedFrom, expectedVersion ?? null, expectedVersion ?? null],
+      WHERE id = ? AND status IN (${slots}) AND (? IS NULL OR statusVersion = ?)
+        AND (? = 'cancelled' OR orangeMoneyNumber IS NULL OR paymentConfirmedAt IS NOT NULL) RETURNING *`,
+    bindings: [status, status, id, ...allowedFrom, expectedVersion ?? null, expectedVersion ?? null, status],
   }
 }
 
@@ -177,6 +188,9 @@ function unchangedStaffOrder(row, { status, expectedVersion }, address) {
     throw new ApiError(409, 'Cette commande a changé. Vérifiez son statut avant de réessayer.', { code: 'order_status_changed' })
   }
   if (row.status === status) return formatStaffOrder(row, address)
+  if (status === 'preparing' && row.status === 'received' && row.orangeMoneyNumber && !row.paymentConfirmedAt) {
+    throw new ApiError(409, 'Validez le paiement Orange Money avant de lancer la préparation.')
+  }
   throw new ApiError(409, 'Ce changement d’état est indisponible. Actualisez les commandes.')
 }
 
@@ -187,6 +201,22 @@ function formatTrackingOrder(row, address) {
     order.inAccount = true
   }
   return order
+}
+
+function orangeMoneyRecipient(value, demo) {
+  const number = value?.trim() || null
+  if (number && demo) return demoOrangeMoneyNumber
+  if (number && !/^\+2376\d{8}$/.test(number.replaceAll(' ', ''))) {
+    throw new Error('Renseignez ORANGE_MONEY_NUMBER au format +237 suivi de neuf chiffres.')
+  }
+  return number
+}
+
+function readPaymentReference(value) {
+  if (typeof value !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(value.trim())) {
+    throw new ApiError(400, 'Saisissez la référence de transaction indiquée par Orange Money.')
+  }
+  return value.trim().toUpperCase()
 }
 
 function orderInput(body) {
@@ -239,6 +269,7 @@ const invalidCustomerLogin = 'Numéro de téléphone ou mot de passe incorrect.'
 
 export {
   ApiError, customerPhone, customerProfile, formatOrder, formatProduct, formatStaffOrder, formatTrackingOrder, hashPassword,
-  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orderInput, orderStatusUpdate, requiredText, unchangedStaffOrder,
+  checkoutAccountExists, invalidCustomerLogin, newCustomerPassword, orangeMoneyRecipient, orderInput, orderStatusUpdate,
+  readPaymentReference, requiredText, unchangedStaffOrder,
   maxProductBodyBytes, productChanges, productFields, productPhotoHeaders, productPhotoRoute, productValues,
 }
