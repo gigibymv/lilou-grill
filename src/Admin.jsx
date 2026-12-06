@@ -123,7 +123,7 @@ function OrderCard({ order, onUpdate }) {
         <div className="lg-admin-order-actions">
           {action ? (
             <>
-              <p>{cancelled ? `La commande repassera au statut « ${statuses[order.cancelledFrom ?? 'received']} ».` :
+              <p>{cancelled ? `Retour au statut «\u00a0${statuses[order.cancelledFrom ?? 'received']}\u00a0».` :
                 'Annuler cette commande ?'}</p>
               <button ref={returnButton} className="lg-admin-secondary action-button action-button--paper" type="button"
                 disabled={busy} onClick={() => setConfirmation(null)}>Revenir</button>
@@ -166,7 +166,7 @@ function Orders({ orders, onUpdate }) {
       const updated = await onUpdate(order.id, { status, expectedVersion: order.statusVersion });
       if (status === 'reactivate') {
         setArchive(false);
-        setFeedback({ text: `Commande ${updated.number} réactivée. Statut « ${statuses[updated.status]} ».`, focus: true });
+        setFeedback({ text: `Commande ${updated.number} réactivée. Statut «\u00a0${statuses[updated.status]}\u00a0».`, focus: true });
       } else if (status === 'cancelled') {
         setFeedback({ text: `Commande ${updated.number} annulée.`, focus: true });
       }
