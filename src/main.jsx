@@ -16,7 +16,6 @@ const cartKey = 'lilou-grill-cart';
 const motionQuery = '(prefers-reduced-motion: reduce)';
 const menuCategories = [
   { id: 'dishes', label: 'Plats', slug: '' },
-  { id: 'deals', label: 'Bons plans', slug: 'bons-plans' },
   { id: 'sides', label: 'Accompagnements', slug: 'accompagnements' },
 ];
 const customCategoryPrefix = 'category:';
@@ -62,18 +61,14 @@ function Brand({ reducedMotion }) {
   );
 }
 
-function Header({ count, onCart, cartButton, view, onSelect, shopping, account, reducedMotion }) {
+function Header({ count, onCart, cartButton, onSelect, shopping, account, reducedMotion }) {
   return (
     <header className="site-header">
       <div className="layout header-inner">
         <Brand reducedMotion={reducedMotion} />
         <nav className="site-nav" aria-label="Navigation principale">
-          <a href="/#menu" className={shopping && view !== 'deals' ? 'is-current' : undefined}
+          <a href="/#menu" className={shopping ? 'is-current' : undefined}
             onClick={shopping ? (event) => { event.preventDefault(); onSelect('dishes', true); } : undefined}>Le menu</a>
-          <a href="/?vue=bons-plans#menu" className={shopping && view === 'deals' ? 'is-current' : undefined}
-            onClick={shopping ? (event) => { event.preventDefault(); onSelect('deals', true); } : undefined}>
-            Bons plans
-          </a>
         </nav>
         <div className="header-actions">
           <a className="account-link" href="/mon-compte" aria-label="Mon compte" aria-current={account ? 'page' : undefined}>
@@ -296,16 +291,12 @@ function Shop({ catalog, loadError, reload, view, onSelect, cart, onQuantity, an
     .map((label) => ({ id: customCategoryPrefix + catalogLabelKey(label), label }));
   const custom = customCategories.find(({ id }) => id === view);
   const activeView = (custom || menuCategories.some(({ id }) => id === view)) ? view : 'dishes';
-  const products = activeView === 'deals'
-    ? allProducts.filter((product) => product.available && product.promoPrice != null)
-      .sort((a, b) => (1 - b.promoPrice / b.price) - (1 - a.promoPrice / a.price)
-        || a.name.localeCompare(b.name, 'fr'))
-    : allProducts.filter((product) => custom
-      ? custom.id === customCategoryPrefix + catalogLabelKey(product.categoryLabel)
-      : !product.categoryLabel && (product.category === 'side') === (activeView === 'sides'));
-  const emptyMessage = activeView === 'deals' ? 'Aucune promotion en cours.' :
-    activeView === 'sides' ? 'Aucun accompagnement au menu pour le moment.' : 'Aucun produit au menu pour le moment.';
-  const families = activeView !== 'deals' && products.some((product) => product.family)
+  const products = allProducts.filter((product) => custom
+    ? custom.id === customCategoryPrefix + catalogLabelKey(product.categoryLabel)
+    : !product.categoryLabel && (product.category === 'side') === (activeView === 'sides'));
+  const emptyMessage = activeView === 'sides'
+    ? 'Aucun accompagnement au menu pour le moment.' : 'Aucun produit au menu pour le moment.';
+  const families = products.some((product) => product.family)
     ? groupProducts(products, (product) => product.family || 'Autres produits')
     : [];
 
@@ -479,7 +470,7 @@ function App() {
     <>
       <a className="skip-link" href="#contenu">Aller au contenu</a>
       <Header count={count} onCart={openCart} cartButton={cartButton}
-        view={view} onSelect={selectView} shopping={shopping} account={account} reducedMotion={reducedMotion} />
+        onSelect={selectView} shopping={shopping} account={account} reducedMotion={reducedMotion} />
       {team ? <Admin /> : account ? <Customer /> : token ? (
         <Tracking token={token} address={catalog?.address} reducedMotion={reducedMotion} />
       ) : (
