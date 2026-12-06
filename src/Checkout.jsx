@@ -409,7 +409,7 @@ function OrangeMoneyPayment({ order, onReported }) {
       await navigator.clipboard.writeText(number.replaceAll(' ', '').replace('+237', ''));
       setCopyMessage('Numéro copié.');
     } catch {
-      setCopyMessage('Sélectionnez le numéro affiché pour le copier.');
+      setCopyMessage(demo ? 'Sélectionnez le numéro fictif pour le copier.' : 'Sélectionnez le numéro affiché pour le copier.');
     }
   }
 
@@ -434,17 +434,23 @@ function OrangeMoneyPayment({ order, onReported }) {
   return (
     <section className="tracking-card orange-money-payment" aria-labelledby="orange-money-title">
       <h2 id="orange-money-title">Paiement Orange Money</h2>
+      {demo && (
+        <p>
+          <strong>Démo. N’effectuez aucun transfert.</strong><br />
+          Numéro Orange Money de Lilou Grill <strong>+237 694 938 665</strong>
+        </p>
+      )}
       {reference ? (
-        <p>Référence transmise. Lilou Grill vérifie votre paiement avant de lancer la préparation.</p>
+        <p>{demo ? 'Référence fictive transmise.' : 'Référence transmise. Lilou Grill vérifie votre paiement avant de lancer la préparation.'}</p>
       ) : (
         <>
           {demo
-            ? <p><strong>Montant de la démo {money(order.total)}</strong>. N’effectuez aucun transfert.</p>
+            ? <p>Montant de la démo <strong>{money(order.total)}</strong></p>
             : <p>Envoyez <strong>{money(order.total)}</strong> à ce numéro depuis Orange Money.</p>}
           <div className="orange-money-number">
-            <strong>{number}</strong>
+            <strong>{demo && 'Numéro fictif · '}{number}</strong>
             <button className="action-button action-button--gold" type="button" onClick={copyNumber}>
-              <Clipboard size={17} aria-hidden="true" /> Copier le numéro
+              <Clipboard size={17} aria-hidden="true" /> {demo ? 'Copier le numéro fictif' : 'Copier le numéro'}
             </button>
           </div>
           <span className={copyMessage ? 'orange-money-copy' : 'sr-only'} role="status">{copyMessage}</span>
