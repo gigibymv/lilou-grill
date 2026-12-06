@@ -310,7 +310,10 @@ function SideSuggestions({ products, cart, onQuantity, animatedId, onClose }) {
   return (
     <section ref={panel} className="menu-side-suggestions" aria-labelledby="menu-side-suggestions-title">
       <div className="menu-side-suggestions-heading">
-        <h5 id="menu-side-suggestions-title">Ajouter un accompagnement</h5>
+        <div>
+          <h5 id="menu-side-suggestions-title">Ajouter un accompagnement</h5>
+          <p>Facultatif</p>
+        </div>
         <button type="button" className="menu-side-dismiss" onClick={onClose} aria-label="Fermer les suggestions">
           <X size={16} aria-hidden="true" />
         </button>
