@@ -126,7 +126,7 @@ function Price({ product }) {
   );
 }
 
-function ProductAction({ product, quantity, onQuantity, animate, option = false }) {
+function ProductAction({ product, quantity, onQuantity, animate, option = '' }) {
   const addButton = useRef(null);
 
   function subtract(event) {
@@ -136,7 +136,7 @@ function ProductAction({ product, quantity, onQuantity, animate, option = false 
     onQuantity(product.id, -1, event);
   }
 
-  const label = option ? `${product.name} à ${money(effectivePrice(product))}` : product.name;
+  const label = option || product.name;
   return (
     <div className="product-action">
       <Price product={product} />
@@ -228,6 +228,8 @@ function VariantGroup({ name, products, cart, onQuantity, animatedId }) {
   const commonPortion = products.every((product) => product.portion === products[0].portion)
     ? portionText(products[0].portion)
     : '';
+  const commonDescription = products.every((product) => product.description === products[0].description)
+    ? products[0].description : '';
   const sorted = [...products].sort((a, b) => effectivePrice(a) - effectivePrice(b));
   return (
     <article className="product-group">
@@ -236,21 +238,23 @@ function VariantGroup({ name, products, cart, onQuantity, animatedId }) {
         <div>
           <h4>{name}</h4>
           {commonPortion && <p>{commonPortion}</p>}
+          {commonDescription && <p>{commonDescription}</p>}
         </div>
       </header>
       <ul className="product-options">
         {sorted.map((product) => (
           <li key={product.id}>
-            {(namesDiffer || !commonPortion || product.description || !product.available) && (
+            {(namesDiffer || !commonPortion || (product.description && !commonDescription) || !product.available) && (
               <div className="product-option-details">
                 {namesDiffer && <strong>{product.name}</strong>}
                 {!commonPortion && <span>{portionText(product.portion)}</span>}
-                {product.description && <span>{product.description}</span>}
-                {!product.available && <span>Indisponible</span>}
+                {product.description && !commonDescription && <span>{product.description}</span>}
+                {!product.available && <span>Indisponible en ligne</span>}
               </div>
             )}
             <ProductAction product={product} quantity={cart[product.id] || 0} onQuantity={onQuantity}
-              animate={animatedId === product.id} option />
+              animate={animatedId === product.id}
+              option={`${product.name}${commonPortion ? '' : `, ${portionText(product.portion)},`} à ${money(effectivePrice(product))}`} />
           </li>
         ))}
       </ul>

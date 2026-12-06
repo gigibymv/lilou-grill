@@ -139,8 +139,15 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
   const [busy, setBusy] = useState(false);
   const [customer, setCustomer] = useState(undefined);
   const { rows, availableRows, count, total, hasUnavailable } = summary;
-  const dishes = rows.filter(({ product }) => product.category !== 'side');
-  const sides = products.filter((product) => product.category === 'side' && (cart[product.id] || (count > 0 && product.available)));
+  const hasDishes = rows.some(({ product }) => product.category !== 'side' && !product.categoryLabel);
+  const itemGroups = new Map();
+  for (const row of rows) {
+    if (row.product.category === 'side') continue;
+    const label = row.product.categoryLabel || 'Plats';
+    if (!itemGroups.has(label)) itemGroups.set(label, []);
+    itemGroups.get(label).push(row);
+  }
+  const sides = products.filter((product) => product.category === 'side' && (cart[product.id] || (hasDishes && product.available)));
 
   useEffect(() => {
     const element = dialog.current;
@@ -280,13 +287,13 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
         <div className="cart-scroll">
           <span className="sr-only" role="status">{open && announcement}</span>
 
-          {dishes.length > 0 && (
-            <section className="cart-section" aria-labelledby="cart-dishes-title">
-              <h3 className="cart-section-title" id="cart-dishes-title">Plats</h3>
+          {[...itemGroups].map(([name, items], index) => (
+            <section className="cart-section" key={name} aria-labelledby={`cart-group-${index}`}>
+              <h3 className="cart-section-title" id={`cart-group-${index}`}>{name}</h3>
               <ul className="cart-items">
-                {dishes.map(({ product, quantity }) => {
+                {items.map(({ product, quantity }) => {
                   const unitPrice = effectivePrice(product);
-                  const label = product.subcategory ? `${product.name} à ${money(unitPrice)}` : product.name;
+                  const label = product.subcategory ? `${product.name}, ${portionText(product.portion)}, à ${money(unitPrice)}` : product.name;
                   return (
                     <li key={product.id} className={product.image ? 'cart-item' : 'cart-item cart-item-no-photo'}>
                       {product.image && (
@@ -315,7 +322,7 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
                 })}
               </ul>
             </section>
-          )}
+          ))}
 
           {rows.length === 0 && (
             <div className="cart-empty">
@@ -329,7 +336,7 @@ export function CartDrawer({ open, onClose, cart, setCart, products, summary, on
             <section className="cart-section cart-sides" aria-labelledby="cart-sides-title">
               <div className="cart-sides-heading">
                 <h3 className="cart-section-title" id="cart-sides-title">Accompagnements</h3>
-                {dishes.length > 0 && <span>Facultatif</span>}
+                {hasDishes && <span>Facultatif</span>}
               </div>
               <ul>
                 {sides.map((product) => (

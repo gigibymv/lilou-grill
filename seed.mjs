@@ -78,20 +78,39 @@ export const demoSides = [
     available: true,
     category: 'side',
   },
+  {
+    id: 'plantain',
+    name: 'Plantain',
+    description: '',
+    portion: '1 portion',
+    image: '',
+    price: 1000,
+    promoPrice: null,
+    available: true,
+    category: 'side',
+  },
 ]
 
 const demoFish = [
-  { id: 'maquereau-braise', name: 'Maquereau braisé', subcategory: 'Maquereau' },
-  { id: 'carpe-braise', name: 'Carpe braisée', subcategory: 'Carpe' },
-].flatMap(({ id, ...fish }) => [2500, 3000].map((price) => ({
+  {
+    id: 'maquereau-braise', name: 'Maquereau braisé', subcategory: 'Maquereau',
+    image: '/images/maquereau-braise.webp', prices: [2000, 4000], secondId: 'maquereau-braise-3000', available: true,
+  },
+  {
+    id: 'carpe-braise', name: 'Carpe braisée', subcategory: 'Carpe',
+    image: '/images/carpe-braise.webp', prices: [3000, 5000], secondId: 'carpe-braise-3000', available: true,
+  },
+  {
+    id: 'sol-braise', name: 'Sol braisé', subcategory: 'Sol', image: '',
+    prices: [4000, 7000], secondId: 'sol-braise-7000', available: false, description: 'Sur commande via WhatsApp',
+  },
+].flatMap(({ id, prices, secondId, description = '', ...fish }) => prices.map((price, index) => ({
   ...fish,
-  id: price === 2500 ? id : `${id}-3000`,
-  image: `/images/${id}.webp`,
+  id: index === 0 ? id : secondId,
   portion: '1 poisson',
-  description: '',
+  description,
   price,
   promoPrice: null,
-  available: true,
   category: 'main',
   family: 'Poissons',
 })))
@@ -99,22 +118,60 @@ const demoFish = [
 const demoGrillades = [
   {
     id: 'saucisses-grillees',
-    name: 'Saucisses grillées',
-    description: '',
-    portion: '2 saucisses',
-    price: 2500,
-    promoPrice: null,
-    available: true,
+    name: 'Saucisse grillée',
+    portion: '1 saucisse',
+    image: '/images/saucisses-grillees.webp',
+    price: 1000,
   },
   {
     id: 'brochettes-grillees',
     name: 'Brochette de bœuf',
-    description: '',
-    portion: '2 brochettes',
-    price: 3500,
-    promoPrice: 3000,
-    available: true,
+    portion: '1 brochette',
+    image: '/images/brochettes-grillees.webp',
+    price: 1000,
   },
-].map((product) => ({ ...product, image: `/images/${product.id}.webp`, category: 'main', family: 'Grillades' }))
+  {
+    id: 'assiette-saucisse-pommes',
+    name: 'Assiette de saucisse',
+    subcategory: 'Assiette de saucisse',
+    portion: 'Avec pommes de terre',
+    price: 1500,
+  },
+  {
+    id: 'assiette-saucisse-plantain',
+    name: 'Assiette de saucisse',
+    subcategory: 'Assiette de saucisse',
+    portion: 'Avec plantain',
+    price: 1500,
+  },
+  {
+    id: 'quart-poulet-2500',
+    name: 'Quart de poulet',
+    subcategory: 'Quart de poulet',
+    portion: '1 quart de poulet',
+    price: 2500,
+  },
+  {
+    id: 'quart-poulet-3000',
+    name: 'Quart de poulet',
+    subcategory: 'Quart de poulet',
+    portion: '1 quart de poulet',
+    price: 3000,
+  },
+].map((product) => ({
+  description: '', image: '', promoPrice: null, available: true, category: 'main', family: 'Grillades', ...product,
+}))
 
-export const demoProducts = [...demoFish, ...demoGrillades, ...demoSides]
+const demoDrinks = [
+  { id: '33-export', name: '33 Export', family: 'Bières' },
+  { id: 'petite-guinness', name: 'Petite Guinness', family: 'Bières' },
+  { id: 'isenbeck', name: 'Isenbeck', family: 'Bières' },
+  { id: 'grande-guinness', name: 'Grande Guinness', family: 'Bières' },
+  { id: 'jus-top', name: 'Jus TOP', family: 'Sans alcool' },
+  { id: 'djino', name: 'Djino', family: 'Sans alcool' },
+].map((product) => ({
+  ...product, portion: '1 bouteille', description: '', image: '', price: 1000, promoPrice: null,
+  available: true, category: 'main', categoryLabel: 'Boissons',
+}))
+
+export const demoProducts = [...demoFish, ...demoGrillades, ...demoSides, ...demoDrinks]

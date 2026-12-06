@@ -439,7 +439,7 @@ function Products({ products, onSave }) {
                 {product.promoPrice != null && <small><s>{money(product.price)}</s> ({discount(product)})</small>}
               </span>
               <button className="lg-admin-icon-button" type="button" onClick={(event) => startEditing(event, product)}
-                disabled={editor !== null} aria-label={`Modifier ${product.name}${product.subcategory ? ` à ${money(product.price)}` : ''}`}>
+                disabled={editor !== null} aria-label={`Modifier ${product.name}${product.subcategory ? `, ${portionText(product.portion)}, à ${money(product.price)}` : ''}`}>
                 <Pencil size={17} aria-hidden="true" />
               </button>
             </li>
